@@ -161,6 +161,7 @@ jobs:
             mingw-w64-ucrt-x86_64-pango
             mingw-w64-ucrt-x86_64-cairo
             mingw-w64-ucrt-x86_64-ffmpeg
+            mingw-w64-ucrt-x86_64-curl
             mingw-w64-ucrt-x86_64-ttf-dejavu
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-binutils
