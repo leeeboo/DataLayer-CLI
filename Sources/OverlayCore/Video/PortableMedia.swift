@@ -336,6 +336,10 @@ enum PortableVideoExport {
         let temp = directory.appendingPathComponent("output.mov"), log = directory.appendingPathComponent("stderr.log")
         var arguments = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-threads", "2", "-filter_complex_threads", "1",
             "-f", "rawvideo", "-pixel_format", "bgra", "-video_size", "\(config.width)x\(config.height)", "-framerate", rate, "-i", "pipe:0"]
+        // Set both the conversion and the frame tags. Encoder options alone can leave
+        // the RGB conversion using BT.601 or the encoded primaries/transfer unspecified.
+        let rec709Scale = "scale=out_color_matrix=bt709:out_range=tv"
+        let rec709Tags = "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709"
         var filters: [String] = [], audioLabels: [String] = [], videoLabel = "0:v"
         if config.codec.exportMode == .video {
             filters.append("color=c=black:s=\(config.width)x\(config.height):r=\(rate):d=\(PortableMedia.number(timing.outputDuration.seconds)),format=rgba,settb=1/120000000[base0]")
@@ -377,7 +381,10 @@ enum PortableVideoExport {
             let encoded709 = rgbLUT("pow(val/65535,1/1.9609375)*65535")
             filters.append("[\(videoLabel)]format=gbrp16le,\(linear709),format=gbrpf32le,\(frameClock)[linearVideo]")
             filters.append("[0:v]split[overlayRGB][overlayAlpha];[overlayRGB]format=gbrp16le,\(linearSRGB),format=gbrpf32le,\(frameClock)[linearOverlay];[overlayAlpha]alphaextract,setparams=range=full,format=gbrp16le,\(mask),format=gbrpf32le,\(frameClock)[alphaMask]")
-            filters.append("[linearVideo][linearOverlay][alphaMask]maskedmerge,format=gbrp16le,\(encoded709),scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[video]")
+            // Match left-sited 4:2:0 in H.264/HEVC. FFmpeg versions differ in whether
+            // they inherit the input chroma location. Positions are in 1/256 luma pixels.
+            let chroma420 = "out_h_chr_pos=0:out_v_chr_pos=128:flags=bicubic+accurate_rnd"
+            filters.append("[linearVideo][linearOverlay][alphaMask]maskedmerge,format=gbrp16le,\(encoded709),\(rec709Scale):\(chroma420),format=yuv420p,\(rec709Tags)[video]")
             videoLabel = "video"
             if !audioLabels.isEmpty {
                 filters.append(audioMixFilter(labels: audioLabels, duration: config.duration))
@@ -387,7 +394,10 @@ enum PortableVideoExport {
             let script = directory.appendingPathComponent("filters.txt")
             try filters.joined(separator: ";\n").write(to: script, atomically: true, encoding: .utf8)
             arguments += [try PortableMedia.filterGraphOption(for: executable), script.path, "-map", "[\(videoLabel)]"]
-        } else { arguments += ["-map", "0:v"] }
+            arguments += ["-chroma_sample_location", "left"]
+        } else {
+            arguments += ["-map", "0:v", "-vf", "\(rec709Scale),format=yuva444p10le,\(rec709Tags)"]
+        }
         if audioLabels.isEmpty { arguments += ["-an"] }
         else { arguments += ["-map", "[audio]", "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k"] }
         switch config.codec {

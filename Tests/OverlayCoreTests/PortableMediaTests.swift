@@ -127,6 +127,42 @@ final class PortableMediaTests: XCTestCase {
         XCTAssertLessThan(pixel, 185, "The native Rec.709 ICC curve must be preserved")
     }
 
+    func testRec709BlueStripeKeepsItsLumaAndChromaPosition() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for codec in [OverlayVideoCodec.h264, .hevc, .proRes4444] {
+            let output = directory.appendingPathComponent("\(codec.rawValue).mov")
+            let config = TimelineVideoWriterConfig(width: 64, height: 64, framesPerSecond: 30, duration: 0.1, codec: codec)
+            try PortableVideoExport.write(outputURL: output, project: nil, config: config) { _, buffer in
+                // Opaque blue on black, symmetric about the even luma column x = 32.
+                for y in 0..<64 {
+                    for x in 0..<64 {
+                        let bgra: UInt32 = (28...36).contains(x) ? 0xff0000ff : 0xff000000
+                        buffer.pixels.storeBytes(of: bgra.littleEndian, toByteOffset: y * buffer.bytesPerRow + x * 4, as: UInt32.self)
+                    }
+                }
+            }
+            let stream = try XCTUnwrap(try PortableMedia.probe(output).video)
+            XCTAssertEqual(stream.color_primaries, "bt709", codec.rawValue)
+            XCTAssertEqual(stream.color_transfer, "bt709", codec.rawValue)
+            XCTAssertEqual(stream.color_space, "bt709", codec.rawValue)
+            let format = codec == .proRes4444 ? "yuv444p" : "yuv420p"
+            let frame = try firstFrame(output, pixelFormat: format)
+            guard frame.count == (codec == .proRes4444 ? 12_288 : 6_144) else {
+                XCTFail("Incomplete decoded frame for \(codec.rawValue)")
+                continue
+            }
+            // Limited-range pure blue is 16 + 219 * 0.0722 in Rec.709, versus 41 in Rec.601.
+            XCTAssertEqual(Double(frame[32 * 64 + 32]), 32, accuracy: 3, codec.rawValue)
+            if codec != .proRes4444 {
+                let row = 64 * 64 + 16 * 32
+                // Left-sited Cb samples 14 and 18 coincide with the two stripe edges.
+                XCTAssertGreaterThan(frame[row + 16], 220, codec.rawValue)
+                XCTAssertEqual(Double(frame[row + 14]), Double(frame[row + 18]), accuracy: 6, codec.rawValue)
+            }
+        }
+    }
+
     func testDrawingTextPreservesTheCurrentGraphicsPath() throws {
         let buffer = CVPixelBuffer(width: 64, height: 64)
         do {
@@ -229,10 +265,10 @@ final class PortableMediaTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("DataLayerPortableTests-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true); return url
     }
-    private func firstFrame(_ url: URL, count: Int = 1) throws -> Data {
+    private func firstFrame(_ url: URL, count: Int = 1, pixelFormat: String = "bgra") throws -> Data {
         let process = Process(), output = Pipe()
         process.executableURL = try PortableMedia.executable("ffmpeg")
-        process.arguments = ["-v", "error", "-i", url.path, "-frames:v", "\(count)", "-f", "rawvideo", "-pix_fmt", "bgra", "pipe:1"]
+        process.arguments = ["-v", "error", "-i", url.path, "-frames:v", "\(count)", "-f", "rawvideo", "-pix_fmt", pixelFormat, "pipe:1"]
         process.standardOutput = output; process.standardError = FileHandle.nullDevice; process.standardInput = FileHandle.nullDevice
         try process.run()
         let data = try XCTUnwrap(output.fileHandleForReading.readToEnd()); process.waitUntilExit()
