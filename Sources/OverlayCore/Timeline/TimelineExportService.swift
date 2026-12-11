@@ -82,23 +82,40 @@ public enum TimelineExportPreflightIssue: Equatable, Sendable {
 /// Shared timeline export preparation. File selection, overwrite confirmation, entitlement gates,
 /// progress UI and task lifecycle remain in each platform session model.
 public enum TimelineExportService {
+    private static let weatherSampleTolerance: TimeInterval = 6 * 3600
+
+    /// A successful HTTP response may have no observations for the activity's dates.
+    public static func usableWeatherRecords(
+        _ records: [TimelineWeatherRecord], for series: TelemetrySeries
+    ) -> [TimelineWeatherRecord] {
+        let observations = records.filter {
+            $0.timestamp.timeIntervalSince1970.isFinite && ($0.temperatureCelsius != nil ||
+                $0.humidityPercent != nil || $0.summary?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+        }
+        guard !observations.isEmpty, series.samples.contains(where: { sample in
+            guard let date = sample.date else { return false }
+            return observations.contains { abs($0.timestamp.timeIntervalSince(date)) <= weatherSampleTolerance }
+        }) else { return [] }
+        return observations
+    }
+
     public static func applyingWeatherRecords(
         _ records: [TimelineWeatherRecord],
         to series: TelemetrySeries
     ) -> TelemetrySeries {
+        let records = usableWeatherRecords(records, for: series)
         guard !records.isEmpty else { return series }
         let samples = series.samples.map { sample -> TelemetrySample in
-            guard let date = sample.date,
-                  let record = records.min(by: {
-                      abs($0.timestamp.timeIntervalSince(date)) < abs($1.timestamp.timeIntervalSince(date))
-                  }),
-                  abs(record.timestamp.timeIntervalSince(date)) <= 6 * 3600 else {
-                return sample
+            let record = sample.date.flatMap { date in
+                records.min {
+                    abs($0.timestamp.timeIntervalSince(date)) < abs($1.timestamp.timeIntervalSince(date))
+                }.flatMap { abs($0.timestamp.timeIntervalSince(date)) <= weatherSampleTolerance ? $0 : nil }
             }
+            // Replacing a page must give the same result as reopening it on the raw file.
             var enriched = sample
-            enriched.weatherTemperatureCelsius = record.temperatureCelsius
-            enriched.weatherHumidityPercent = record.humidityPercent
-            enriched.weatherSummary = record.summary
+            enriched.weatherTemperatureCelsius = record?.temperatureCelsius
+            enriched.weatherHumidityPercent = record?.humidityPercent
+            enriched.weatherSummary = record?.summary
             return enriched
         }
         return TelemetrySeries(samples: samples, pausedRanges: series.pausedRanges)

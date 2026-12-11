@@ -7,6 +7,50 @@ import CoreVideo
 import XCTest
 
 final class TimelineVideoWriterTests: XCTestCase {
+    func testTimelinePreviewKeepsEmptyEditsBlackAfterTrimmingAndRepeatingAClip() throws {
+        let source = temporaryMovieURL("timeline-empty-edits")
+        defer { Self.removeTemporaryFile(source) }
+        try makeTinySourceVideo(at: source, frameCount: 6, framesPerSecond: 8,
+                                leadingEmptyFrames: 2) { _ in (255, 255, 255) }
+        let clips = [
+            TimelineClip(id: "first", assetID: "v", timelineStart: 0, duration: 1),
+            TimelineClip(id: "trim", assetID: "v", timelineStart: 1, duration: 0.75, sourceIn: 0.125)
+        ]
+        let project = TimelineProject(outputWidth: 64, outputHeight: 64, framesPerSecond: 8, distanceUnit: .kilometers,
+            assets: [MediaAsset(id: "v", kind: .video, url: source, displayName: "Video", duration: 1)],
+            tracks: [TimelineTrack(id: "video", kind: .video, name: "Video", clips: clips)])
+        let built = try TimelineVideoCompositionBuilder.make(project: project, videoClips: clips, requiredEnd: 1.75)
+        XCTAssertEqual(built.videoRanges.map { $0.start.seconds }, [0.25, 1.125])
+        let generator = AVAssetImageGenerator(asset: built.composition)
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        generator.videoComposition = built.videoComposition
+        for time in [CMTime.zero, CMTime(value: 1, timescale: 1)] {
+            _ = try generator.copyCGImage(at: time, actualTime: nil)
+        }
+        let reader = try AVAssetReader(asset: built.composition)
+        let output = AVAssetReaderVideoCompositionOutput(videoTracks: built.composition.tracks(withMediaType: .video),
+            videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        output.videoComposition = built.videoComposition
+        reader.add(output)
+        XCTAssertTrue(reader.startReading())
+        var sampleTimes: [Double] = []
+        while let sample = output.copyNextSampleBuffer() {
+            let buffer = try XCTUnwrap(CMSampleBufferGetImageBuffer(sample))
+            CVPixelBufferLockBaseAddress(buffer, .readOnly)
+            defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+            let data = try XCTUnwrap(CVPixelBufferGetBaseAddress(buffer)).assumingMemoryBound(to: UInt8.self)
+            let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+            let hasVideo = (0.25..<1).contains(time) || (1.125..<1.75).contains(time)
+            XCTAssertEqual(Int(data[32 * CVPixelBufferGetBytesPerRow(buffer) + 32 * 4]),
+                           hasVideo ? 255 : 0, accuracy: 5, "time=\(time)")
+            sampleTimes.append(time)
+        }
+        XCTAssertEqual(reader.status, .completed, "\(String(describing: reader.error))")
+        // AVFoundation can represent a black interval with a single held sample.
+        for boundary in [0.0, 0.25, 1.0, 1.125] { XCTAssertTrue(sampleTimes.contains(boundary)) }
+    }
+
     func testSingleAssetPreviewPreservesEmptyEditSegmentsWithoutApplyingLUTToBlack() throws {
         let source = temporaryMovieURL("preview-empty-edits")
         defer { Self.removeTemporaryFile(source) }
@@ -2007,6 +2051,7 @@ final class TimelineVideoWriterTests: XCTestCase {
         preferredTransform: CGAffineTransform = .identity,
         includeAudio: Bool = false,
         audioSampleByte: UInt8 = 0,
+        leadingEmptyFrames: Int = 0,
         frameColor: (Int) -> (red: UInt8, green: UInt8, blue: UInt8) = { index in
             (UInt8(80 + index * 40), 120, 160)
         }
@@ -2105,7 +2150,7 @@ final class TimelineVideoWriterTests: XCTestCase {
                 green: color.green,
                 blue: color.blue
             )
-            let time = CMTime(value: CMTimeValue(frameIndex), timescale: framesPerSecond)
+            let time = CMTime(value: CMTimeValue(frameIndex + leadingEmptyFrames), timescale: framesPerSecond)
             guard adaptor.append(buffer, withPresentationTime: time) else {
                 throw OverlayVideoError.writerFailed(writer.error?.localizedDescription ?? "Could not append tiny source frame.")
             }

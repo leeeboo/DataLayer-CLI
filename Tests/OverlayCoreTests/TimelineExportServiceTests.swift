@@ -2,6 +2,24 @@ import XCTest
 import OverlayCore
 
 final class TimelineExportServiceTests: XCTestCase {
+    func testWeatherRefreshKeepsOldValuesOnlyWhenTheWholePageIsUnusable() {
+        let date = Date(timeIntervalSince1970: 100_000)
+        let later = date.addingTimeInterval(8 * 3600)
+        let series = TelemetrySeries(samples: [
+            .init(elapsed: 0, date: date, weatherTemperatureCelsius: 22),
+            .init(elapsed: 1, date: later, temperatureCelsius: 16, weatherTemperatureCelsius: 24)
+        ])
+        let blank = TimelineWeatherRecord(timestamp: date, temperatureCelsius: nil, humidityPercent: nil, summary: " ")
+        let old = TimelineWeatherRecord(timestamp: .distantPast, temperatureCelsius: 7, humidityPercent: nil, summary: nil)
+        XCTAssertTrue(TimelineExportService.usableWeatherRecords([blank, old], for: series).isEmpty)
+        XCTAssertEqual(TimelineExportService.applyingWeatherRecords([blank, old], to: series), series)
+        let fresh = TimelineWeatherRecord(timestamp: date, temperatureCelsius: 23, humidityPercent: nil, summary: nil)
+        let result = TimelineExportService.applyingWeatherRecords([blank, fresh], to: series)
+        XCTAssertEqual(result.samples.first?.weatherTemperatureCelsius, 23)
+        XCTAssertNil(result.samples.last?.weatherTemperatureCelsius)
+        XCTAssertEqual(result.samples.last?.temperatureCelsius, 16)
+    }
+
     func testCachedWeatherUsesNearestRecordWithinSixHoursAndPreservesPauses() {
         let date = Date(timeIntervalSince1970: 100_000)
         let series = TelemetrySeries(samples: [TelemetrySample(elapsed: 0, date: date, temperatureCelsius: 17)],

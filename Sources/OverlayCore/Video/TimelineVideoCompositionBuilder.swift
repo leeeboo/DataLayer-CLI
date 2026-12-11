@@ -70,29 +70,34 @@ public enum TimelineVideoCompositionBuilder {
                 of: sourceVideoTrack,
                 at: destinationStart
             )
-            videoRanges.append(CMTimeRange(start: destinationStart, duration: sourceRange.duration))
-            let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: compositionVideoTrack)
-            layerInstruction.setTransform(
-                aspectFitTransform(
-                    naturalSize: sourceVideoTrack.naturalSize,
-                    preferredTransform: sourceVideoTrack.preferredTransform,
-                    videoTransform: clip.videoTransform,
-                    renderSize: renderSize
-                ),
-                at: destinationStart
+            let transform = aspectFitTransform(
+                naturalSize: sourceVideoTrack.naturalSize,
+                preferredTransform: sourceVideoTrack.preferredTransform,
+                videoTransform: clip.videoTransform,
+                renderSize: renderSize
             )
-            let instruction = AVMutableVideoCompositionInstruction()
-            instruction.timeRange = CMTimeRange(start: destinationStart, duration: sourceRange.duration)
-            instruction.layerInstructions = [layerInstruction]
-            instruction.backgroundColor = CGColor(gray: 0, alpha: 1)
-            videoInstructions.append(instruction)
-            colorByInstruction[ObjectIdentifier(instruction)] = TimelineColorParameters(
+            let color = TimelineColorParameters(
                 sourceInfo: videoAsset.colorInfo
                     ?? sourceVideoTrack.formatDescriptions.first
                         .flatMap { VideoColorInfo.read(from: $0 as! CMFormatDescription) },
                 settings: clip.colorSettings,
                 lut: clip.lut
             )
+            // Keep the source edit list and audio timing intact. Empty edits are black gaps
+            // in the instructions, even when they occur inside a trimmed timeline clip.
+            for range in videoSampleRanges(in: sourceVideoTrack, intersecting: sourceRange) {
+                let start = CMTimeAdd(destinationStart, CMTimeSubtract(range.start, sourceRange.start))
+                let destination = CMTimeRange(start: start, duration: range.duration)
+                videoRanges.append(destination)
+                let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: compositionVideoTrack)
+                layer.setTransform(transform, at: start)
+                let instruction = AVMutableVideoCompositionInstruction()
+                instruction.timeRange = destination
+                instruction.layerInstructions = [layer]
+                instruction.backgroundColor = CGColor(gray: 0, alpha: 1)
+                videoInstructions.append(instruction)
+                colorByInstruction[ObjectIdentifier(instruction)] = color
+            }
 
             for sourceAudioTrack in sourceAsset.tracks(withMediaType: .audio) {
                 let audioStart = CMTimeAdd(
@@ -204,15 +209,10 @@ public enum TimelineVideoCompositionBuilder {
         // Edit lists can contain empty video segments even when the track's timeRange covers
         // the entire asset. Requiring that track in an empty segment gives the compositor no
         // source frame, failing playback with unreadableVideo and image generation with -11832.
-        let segments = track?.segments ?? []
-        let sourceRanges = segments.isEmpty ? [track?.timeRange ?? timeRange]
-            : segments.filter { !$0.isEmpty }.map { $0.timeMapping.target }
         var instructions: [LUTVideoInstruction] = []
         var cursor = timeRange.start
         let end = CMTimeRangeGetEnd(timeRange)
-        for sourceRange in sourceRanges.sorted(by: { $0.start < $1.start }) {
-            let range = CMTimeRangeGetIntersection(sourceRange, otherRange: timeRange)
-            guard range.isValid, range.duration > .zero else { continue }
+        for range in videoSampleRanges(in: track, intersecting: timeRange) {
             if range.start > cursor {
                 instructions.append(instruction(CMTimeRange(start: cursor,
                     duration: CMTimeSubtract(range.start, cursor)), sourceTrackID: nil))
@@ -227,6 +227,15 @@ public enum TimelineVideoCompositionBuilder {
         videoComposition.instructions = instructions
         videoComposition.customVideoCompositorClass = LUTVideoCompositor.self
         return videoComposition
+    }
+
+    private static func videoSampleRanges(in track: AVAssetTrack?, intersecting timeRange: CMTimeRange) -> [CMTimeRange] {
+        let segments = track?.segments ?? []
+        let ranges = segments.isEmpty ? [track?.timeRange ?? timeRange]
+            : segments.filter { !$0.isEmpty }.map { $0.timeMapping.target }
+        return ranges.map { CMTimeRangeGetIntersection($0, otherRange: timeRange) }
+            .filter { $0.isValid && $0.duration > .zero }
+            .sorted { $0.start < $1.start }
     }
 
     /// A container's duration can legitimately extend past its video track (for example when
