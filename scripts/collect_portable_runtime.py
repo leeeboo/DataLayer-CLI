@@ -16,6 +16,8 @@ import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SWIFT_TAG = "swift-6.1.2-RELEASE"
+# Microsoft publishes the current attachment at https://visualstudio.microsoft.com/license-terms/vs2022-cruntime/
+VC_RUNTIME_LICENSE_URL = "https://visualstudio.microsoft.com/wp-content/uploads/2026/07/Visual-C-Runtime-2015-2022-License-1-2-1.docx"
 LINUX_LAUNCHER = '''#!/bin/sh
 set -eu
 root=$(dirname "$(readlink -f "$0")")
@@ -318,7 +320,7 @@ def collect(binary, destination, source_directory):
         # Preserve the redistribution terms of the app-local Microsoft CRT, if used.
         if any(f["provider"] == "Microsoft-VC-Runtime" for f in files):
             license = destination / "licenses/Microsoft-VC-Runtime.docx"
-            download("https://visualstudio.microsoft.com/wp-content/uploads/2021/09/Visual-C-Runtime-2015-2022-License-1.docx", license)
+            download(VC_RUNTIME_LICENSE_URL, license)
             with zipfile.ZipFile(license) as archive:
                 text = ET.fromstring(archive.read("word/document.xml"))
                 ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
