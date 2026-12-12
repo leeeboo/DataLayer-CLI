@@ -54,11 +54,6 @@ public struct TelemetrySeries: Equatable, Codable {
     private static let resumptionQuietSegmentSpeedMetersPerSecond = 2.5
     private static let distanceEpsilon = 0.001
     private static let minimumAscentDeltaMeters = 1.0
-    private static let quantizedAltitudeSmoothingHalfWindowSeconds: TimeInterval = 4
-    private static let quantizedAltitudeSmoothingMaximumAdjustmentMeters = 0.5
-    private static let quantizedAltitudeSmoothingMaximumSampleGapSeconds: TimeInterval = 2
-    private static let quantizedAltitudeSmoothingMaximumNeighborsPerSide = 64
-    private static let quantizedAltitudeMinimumWholeMeterRatio = 0.9
 
     public init(
         samples: [TelemetrySample],
@@ -109,7 +104,7 @@ public struct TelemetrySeries: Equatable, Codable {
     }
 
     /// Imported FITCore samples are already ordered, corrected and resampled.
-    /// Reapplying Swift's normalization would alter the data under comparison.
+    /// Preserve the imported values without running the generic series pipeline again.
     init(normalizedSamples: [TelemetrySample], pausedRanges: [TelemetryPausedRange]) {
         self.samples = normalizedSamples
         self.bounds = Self.computeBounds(samples: normalizedSamples)
@@ -137,72 +132,6 @@ public struct TelemetrySeries: Equatable, Codable {
         samples.isEmpty
     }
 
-    /// Run once on original running records, before normalization or distance anchors.
-    /// Distance confirms a lag; it never replaces speed. A bounded, monotone
-    /// sampling-time lead preserves the device's curve without a rebound at exit.
-    static func correctingRunningDecelerations(in samples: [TelemetrySample]) -> [TelemetrySample] {
-        var output = samples
-        var index = 5
-        // ponytail: only continuous 1 Hz records; use timestamp windows if
-        // sparse recordings need this correction. Never bridge missing data/pauses.
-        while index + 12 < samples.count {
-            let start = index
-            index += 1
-            guard samples[start].elapsed - samples[0].elapsed > maximumStartupPaceSmoothingElapsed,
-                  let speed = samples[start].speedMetersPerSecond, speed >= 3,
-                  let futureSpeed = samples[start + 2].speedMetersPerSecond,
-                  futureSpeed <= speed - 0.3 else { continue }
-
-            let window = (start - 5)...(start + 12)
-            guard window.allSatisfy({ i in
-                let sample = samples[i]
-                guard !sample.hasSyntheticDistance, sample.elapsed.isFinite,
-                      let speed = sample.speedMetersPerSecond, speed.isFinite, speed >= 0,
-                      let distance = sample.distanceMeters, distance.isFinite, distance >= 0,
-                      sample.date?.timeIntervalSince1970.isFinite == true else { return false }
-                if i == window.lowerBound { return true }
-                let previous = samples[i - 1]
-                // Distance backfill would overwrite these near-zero speeds later and
-                // introduce a rebound. Leave contradictory stop records uncorrected.
-                guard speed >= minimumMovingSpeedMetersPerSecond
-                    || distance <= previous.distanceMeters! + distanceEpsilon else { return false }
-                return !isTrackSegmentBreak(from: previous, to: sample)
-                    && abs(sample.elapsed - previous.elapsed - 1) < 0.001
-                    && abs(sample.date!.timeIntervalSince(previous.date!) - 1) < 0.001
-                    && distance >= previous.distanceMeters!
-            }), ((start + 1)...(start + 12)).allSatisfy({
-                samples[$0].speedMetersPerSecond! <= samples[$0 - 1].speedMetersPerSecond! + 0.05
-            }) else { continue }
-
-            func distanceSpeed(at i: Int) -> Double {
-                (samples[i].distanceMeters! - samples[i - 2].distanceMeters!) / 2
-            }
-            let previousReference = distanceSpeed(at: start - 3)
-            let reference = distanceSpeed(at: start)
-            let nextReference = distanceSpeed(at: start + 1)
-            let nextSpeed = samples[start + 1].speedMetersPerSecond!
-            guard previousReference >= 3,
-                  max(reference, nextReference) <= previousReference - 1,
-                  reference <= speed * 0.8, nextReference <= nextSpeed * 0.8,
-                  speed - reference >= 0.5, nextSpeed - nextReference >= 0.5 else { continue }
-
-            let release = ((start + 4)...(start + 10)).first { i in
-                samples[i].speedMetersPerSecond! <= 2
-                    || (abs(samples[i].speedMetersPerSecond! - distanceSpeed(at: i)) <= 0.3
-                        && abs(samples[i - 1].speedMetersPerSecond! - distanceSpeed(at: i - 1)) <= 0.3)
-            } ?? (start + 10)
-            let end = release + 2
-            for i in start...end {
-                // Lead ramps 0→2 s, then 2→0 s at no more than 1 s/s.
-                // The queried source time never reverses, even on early exit.
-                let lead = min(2, i - start, end - i)
-                output[i].speedMetersPerSecond = samples[i + lead].speedMetersPerSecond
-            }
-            index = end + 1
-        }
-        return output
-    }
-
     public var activityStartDate: Date? {
         guard let datedSample = samples.first(where: { $0.date != nil }),
               let date = datedSample.date else {
@@ -228,7 +157,7 @@ public struct TelemetrySeries: Equatable, Codable {
         return active
     }
 
-    /// Wall-clock time at which a timer-axis time occurs (the resume edge for paused spans).
+    /// At the exact stop use the leading edge. Later timer values include the entire pause.
     public func wallElapsed(forActiveElapsed active: TimeInterval) -> TimeInterval {
         guard active.isFinite else { return active }
         var pauseShift: TimeInterval = 0
@@ -301,7 +230,17 @@ public struct TelemetrySeries: Equatable, Codable {
         }
         let span = max(b.elapsed - a.elapsed, 0.000_001)
         let fraction = min(1, max(0, (elapsed - a.elapsed) / span))
-        return interpolate(a, b, fraction: fraction, elapsed: elapsed)
+        var sample = Self.interpolate(a, b, fraction: fraction, elapsed: elapsed)
+        // The first frame after a resume must not interpolate its timestamp
+        // through the hold. Trimming can turn that frame into a clip endpoint.
+        if !pausedRanges.isEmpty, fraction > 0, let from = a.date, let to = b.date,
+           to.timeIntervalSince(from) > span + 1e-6 {
+            let start = wallElapsed(forActiveElapsed: a.elapsed)
+            if wallElapsed(forActiveElapsed: b.elapsed) - start > span + 1e-6 {
+                sample.date = from.addingTimeInterval(wallElapsed(forActiveElapsed: elapsed) - start)
+            }
+        }
+        return sample
     }
 
     public func trimmed(by trim: ActivityTrim) -> TelemetrySeries {
@@ -372,134 +311,6 @@ public struct TelemetrySeries: Equatable, Codable {
             samples: trimmedSamples,
             pausedRanges: trimmedRanges
         )
-    }
-
-    /// Smooths only the altitude used by time-based display. The original quantized values stay
-    /// attached to each sample so cumulative ascent remains stable across trimming or rebuilding.
-    func applyingQuantizedAltitudeDisplaySmoothing() -> TelemetrySeries {
-        guard samples.count >= 3 else { return self }
-
-        let sourceAltitudes = samples.map { $0.sourceAltitudeMeters ?? $0.altitudeMeters }
-        let finiteAltitudes = sourceAltitudes.compactMap { altitude -> Double? in
-            guard let altitude, altitude.isFinite else { return nil }
-            return altitude
-        }
-        guard finiteAltitudes.count >= 3 else { return self }
-        let wholeMeterCount = finiteAltitudes.reduce(into: 0) { count, altitude in
-            if abs(altitude - altitude.rounded()) < 0.000_001 {
-                count += 1
-            }
-        }
-        guard Double(wholeMeterCount) / Double(finiteAltitudes.count)
-                >= Self.quantizedAltitudeMinimumWholeMeterRatio else {
-            return self
-        }
-
-        let pauseBoundaries = pausedRanges.map { activeElapsed(forWallElapsed: $0.start) }
-        var segments: [Range<Int>] = []
-        var segmentStart: Int?
-        var pauseBoundaryIndex = 0
-
-        for index in samples.indices {
-            guard sourceAltitudes[index]?.isFinite == true else {
-                if let start = segmentStart, start < index {
-                    segments.append(start..<index)
-                }
-                segmentStart = nil
-                continue
-            }
-
-            guard let start = segmentStart, index > samples.startIndex else {
-                segmentStart = index
-                continue
-            }
-
-            let previous = samples[index - 1]
-            let current = samples[index]
-            while pauseBoundaryIndex < pauseBoundaries.count,
-                  pauseBoundaries[pauseBoundaryIndex] < previous.elapsed {
-                pauseBoundaryIndex += 1
-            }
-            let crossesPause = pauseBoundaryIndex < pauseBoundaries.count
-                && pauseBoundaries[pauseBoundaryIndex] >= previous.elapsed
-                && pauseBoundaries[pauseBoundaryIndex] < current.elapsed
-            if crossesPause {
-                pauseBoundaryIndex += 1
-            }
-            let shouldSplit = Self.isTrackSegmentBreak(from: previous, to: current)
-                || current.elapsed - previous.elapsed > Self.quantizedAltitudeSmoothingMaximumSampleGapSeconds
-                || crossesPause
-            if shouldSplit {
-                segments.append(start..<index)
-                segmentStart = index
-            }
-        }
-        if let start = segmentStart, start < samples.endIndex {
-            segments.append(start..<samples.endIndex)
-        }
-
-        var output = self
-        for index in samples.indices where sourceAltitudes[index]?.isFinite == true {
-            output.samples[index].sourceAltitudeMeters = sourceAltitudes[index]
-        }
-
-        let halfWindow = Self.quantizedAltitudeSmoothingHalfWindowSeconds
-        for segment in segments where segment.count >= 3 {
-            for index in segment where index > segment.lowerBound && index < segment.upperBound - 1 {
-                guard let rawAltitude = sourceAltitudes[index] else { continue }
-                let centerElapsed = samples[index].elapsed
-                var weightedAltitude = rawAltitude * (halfWindow + 1)
-                var totalWeight = halfWindow + 1
-
-                var neighborCount = 0
-                var cursor = index - 1
-                while cursor >= segment.lowerBound,
-                      neighborCount < Self.quantizedAltitudeSmoothingMaximumNeighborsPerSide {
-                    let distance = centerElapsed - samples[cursor].elapsed
-                    guard distance <= halfWindow else { break }
-                    if let altitude = sourceAltitudes[cursor] {
-                        let weight = halfWindow + 1 - distance
-                        weightedAltitude += altitude * weight
-                        totalWeight += weight
-                    }
-                    neighborCount += 1
-                    if cursor == segment.lowerBound { break }
-                    cursor -= 1
-                }
-
-                neighborCount = 0
-                cursor = index + 1
-                while cursor < segment.upperBound,
-                      neighborCount < Self.quantizedAltitudeSmoothingMaximumNeighborsPerSide {
-                    let distance = samples[cursor].elapsed - centerElapsed
-                    guard distance <= halfWindow else { break }
-                    if let altitude = sourceAltitudes[cursor] {
-                        let weight = halfWindow + 1 - distance
-                        weightedAltitude += altitude * weight
-                        totalWeight += weight
-                    }
-                    neighborCount += 1
-                    cursor += 1
-                }
-
-                let smoothed = weightedAltitude / totalWeight
-                let adjustment = Self.quantizedAltitudeSmoothingMaximumAdjustmentMeters
-                output.samples[index].altitudeMeters = min(
-                    rawAltitude + adjustment,
-                    max(rawAltitude - adjustment, smoothed)
-                )
-            }
-        }
-        return output
-    }
-
-    private func interpolate(
-        _ a: TelemetrySample,
-        _ b: TelemetrySample,
-        fraction: Double,
-        elapsed: TimeInterval
-    ) -> TelemetrySample {
-        Self.interpolate(a, b, fraction: fraction, elapsed: elapsed)
     }
 
     private static func sanitizedPausedRanges(_ ranges: [TelemetryPausedRange]) -> [TelemetryPausedRange] {

@@ -16,9 +16,9 @@ final class TelemetrySeriesTests: XCTestCase {
         }
     }
 
-    func testRunningDecelerationUsesBoundedDeviceCurveWithoutChangingOtherFields() {
+    func testRunningDecelerationUsesBoundedDeviceCurveWithoutChangingOtherFields() throws {
         let source = laggedDecelerationSamples()
-        let corrected = TelemetrySeries.correctingRunningDecelerations(in: source)
+        let corrected = try FITCoreTestSupport.correctingRunningDecelerations(in: source)
         XCTAssertLessThan(corrected[34].speedMetersPerSecond!, source[34].speedMetersPerSecond!)
         for i in source.indices {
             var expected = source[i]
@@ -37,7 +37,7 @@ final class TelemetrySeriesTests: XCTestCase {
         XCTAssertEqual(TelemetrySeries(samples: series.samples), series, "Reconstruction must not apply another time lead")
     }
 
-    func testRunningDecelerationRejectsUncertainEvidence() {
+    func testRunningDecelerationRejectsUncertainEvidence() throws {
         let source = laggedDecelerationSamples()
         let mutations: [(inout [TelemetrySample]) -> Void] = [
             { $0[34].distanceMeters = nil },
@@ -63,7 +63,7 @@ final class TelemetrySeriesTests: XCTestCase {
         for mutate in mutations {
             var samples = source
             mutate(&samples)
-            let result = TelemetrySeries.correctingRunningDecelerations(in: samples)
+            let result = try FITCoreTestSupport.correctingRunningDecelerations(in: samples)
             for i in samples.indices {
                 if samples[i].speedMetersPerSecond?.isNaN == true {
                     XCTAssertTrue(result[i].speedMetersPerSecond?.isNaN == true)
@@ -74,10 +74,10 @@ final class TelemetrySeriesTests: XCTestCase {
         }
     }
 
-    func testRunningDecelerationKeepsStopRecordsThatWouldBeBackfilled() {
+    func testRunningDecelerationKeepsStopRecordsThatWouldBeBackfilled() throws {
         var samples = laggedDecelerationSamples()
         for i in 37..<samples.count { samples[i].speedMetersPerSecond = 0 }
-        let corrected = TelemetrySeries.correctingRunningDecelerations(in: samples)
+        let corrected = try FITCoreTestSupport.correctingRunningDecelerations(in: samples)
         XCTAssertEqual(corrected, samples)
         XCTAssertEqual(TelemetrySeries(samples: corrected), TelemetrySeries(samples: samples))
     }
@@ -204,7 +204,7 @@ final class TelemetrySeriesTests: XCTestCase {
         XCTAssertEqual(series.sample(at: 4).totalAscentMeters ?? -1, 5.4, accuracy: 0.001)
     }
 
-    func testQuantizedAltitudeDisplaySmoothingDoesNotCrossPauseBoundary() {
+    func testQuantizedAltitudeDisplaySmoothingDoesNotCrossPauseBoundary() throws {
         let series = TelemetrySeries(
             samples: (0...8).map { elapsed in
                 TelemetrySample(
@@ -215,7 +215,7 @@ final class TelemetrySeriesTests: XCTestCase {
             pausedRanges: [TelemetryPausedRange(start: 4, duration: 10)]
         )
 
-        let smoothed = series.applyingQuantizedAltitudeDisplaySmoothing()
+        let smoothed = try FITCoreTestSupport.smoothingAltitude(in: series)
 
         XCTAssertEqual(smoothed.samples[4].altitudeMeters ?? -1, 800, accuracy: 0.001)
         XCTAssertEqual(smoothed.samples[5].altitudeMeters ?? -1, 810, accuracy: 0.001)
@@ -583,7 +583,7 @@ final class TelemetrySeriesTests: XCTestCase {
     }
 
     func testStartupCatchUpIsIdempotentAcrossReinitialization() {
-        // FITParser 会带着 lap 锚点重新初始化 TelemetrySeries，修正不能被叠加
+        // 带着 lap 锚点重新初始化 TelemetrySeries 时，修正不能被叠加
         let series = TelemetrySeries(samples: Self.catchUpStartSamples())
         let reinitialized = TelemetrySeries(samples: series.samples)
 

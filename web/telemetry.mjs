@@ -436,7 +436,7 @@ export function parseFIT(input) {
   }
   if (sessions.length && sessions.every(session => session.sport === 1)) samples = correctingRunningDecelerations(samples);
   const pauses = timerTimeline(events, start ?? firstRecord).pauses;
-  let series = createNativeSeries(samples, pauses);
+  let series = createNativeSeries(samples, pauses, { fit: true });
   const anchors = authoritativeLaps(laps, sessions, series, start ?? firstRecord, timerTimeline(events, start ?? firstRecord));
   if (anchors.length) {
     const merged = series.samples.map(sample => ({ ...sample })), inserted = [];
@@ -446,10 +446,13 @@ export function parseFIT(input) {
       if (nearest >= 0 && Math.abs(merged[nearest].elapsed - anchor.elapsed) < .25) Object.assign(merged[nearest], { distanceMeters: anchor.distanceMeters, hasSyntheticDistance: true });
       else inserted.push(anchor);
     }
-    series = createNativeSeries([...merged, ...inserted], pauses);
+    series = createNativeSeries([...merged, ...inserted], pauses, { fit: true });
   }
   const final = authoritativeFinal(sessions, series, start, timeline);
-  if (final) series = createNativeSeries([...series.samples, final], pauses);
+  if (final) {
+    final.totalCalories = caloriesAt(points, final.elapsed);
+    series = createNativeSeries([...series.samples, final], pauses, { fit: true });
+  }
   if (manufacturers.has(294)) series = applyingQuantizedAltitudeDisplaySmoothing(series);
   return finish(series, timeZoneOffsetSeconds ?? deviceTimeZoneOffsetSeconds, sport);
 }

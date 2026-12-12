@@ -23,7 +23,9 @@ let package = Package(
         .target(name: "DataLayerCLICommand", dependencies: ["OverlayCore"], path: "Sources/overlay"),
         .executableTarget(name: "DataLayerCLIEntry", dependencies: ["DataLayerCLICommand"], path: "Sources/OverlayCLIEntry"),
         .executableTarget(name: "DataLayerVideoWorker", dependencies: ["OverlayCore"], path: "Sources/VideoExportWorker"),
-        .testTarget(name: "OverlayCoreTests", dependencies: ["OverlayCore"]),
+        .testTarget(name: "OverlayCoreTests", dependencies: [
+            "OverlayCore", .product(name: "CRTOCore", package: "FITCore")
+        ]),
         .testTarget(name: "OverlayCLITests", dependencies: ["DataLayerCLICommand"])
     ]
 )

@@ -54,7 +54,7 @@ function heldSample(sample, elapsed) {
   return held;
 }
 
-function sampleAtActiveElapsed(samples, elapsed) {
+function sampleAtActiveElapsed(samples, elapsed, series) {
   if (!samples.length) return { elapsed, hasSyntheticDistance: false };
   if (samples.length === 1 || elapsed <= samples[0].elapsed) return { ...samples[0] };
   if (elapsed >= samples.at(-1).elapsed) return { ...samples.at(-1) };
@@ -67,7 +67,15 @@ function sampleAtActiveElapsed(samples, elapsed) {
   const a = samples[low], b = samples[high];
   if (segmentBreak(a, b)) return heldSample(a, elapsed);
   const span = max(b.elapsed - a.elapsed, 0.000001);
-  return interpolateNativeSample(a, b, clamp((elapsed - a.elapsed) / span), elapsed);
+  const fraction = clamp((elapsed - a.elapsed) / span);
+  const sample = interpolateNativeSample(a, b, fraction, elapsed);
+  if (series?.pausedRanges.length && fraction > 0 && finite(a.date) && finite(b.date) && b.date - a.date > span + 1e-6) {
+    const start = wallElapsed(series, a.elapsed);
+    if (wallElapsed(series, b.elapsed) - start > span + 1e-6) {
+      sample.date = addingDate(a.date, wallElapsed(series, elapsed) - start);
+    }
+  }
+  return sample;
 }
 
 export function activeElapsed(series, wall) {
@@ -91,7 +99,7 @@ export function wallElapsed(series, active) {
 }
 
 export function sampleNativeSeries(series, wall) {
-  return sampleAtActiveElapsed(series.samples, activeElapsed(series, wall));
+  return sampleAtActiveElapsed(series.samples, activeElapsed(series, wall), series);
 }
 
 export function dateNativeSeries(series, elapsed) {
@@ -650,10 +658,14 @@ function computeBounds(samples) {
   return found ? { minLatitude, maxLatitude, minLongitude, maxLongitude } : undefined;
 }
 
-export function createNativeSeries(samples, pausedRanges = []) {
+export function createNativeSeries(samples, pausedRanges = [], { fit = false } = {}) {
   const pauses = sanitizedPausedRanges(pausedRanges);
   const sorted = sortSamples(samples.map(s => ({ ...s, hasSyntheticDistance: s.hasSyntheticDistance ?? false })));
-  const normal = normalized(sorted), completeIndex = firstStartupCompleteSampleIndex(normal);
+  // FITCore leaves distance and derived speed absent without distance or a position pair.
+  const hasDistance = !fit || sorted.some(s => (finite(s.distanceMeters) && s.distanceMeters >= 0)
+    || (finite(s.latitude) && Math.abs(s.latitude) <= 90 && finite(s.longitude) && Math.abs(s.longitude) <= 180));
+  const normal = hasDistance ? normalized(sorted) : sorted;
+  const completeIndex = firstStartupCompleteSampleIndex(normal);
   const completeElapsed = completeIndex < 0 ? undefined : normal[completeIndex].elapsed;
   const catchUp = startupCatchUpCorrection(normal);
   const enriched = enrichedWithDistanceDerivedSpeed(normal);

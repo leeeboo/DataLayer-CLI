@@ -18,11 +18,9 @@ public enum TelemetryFileError: Error, CustomStringConvertible, LocalizedError {
 
 public struct TelemetryFileParser {
     private let validateFITCRC: Bool
-    private let fitEngine: FITParser.Engine
 
-    public init(validateFITCRC: Bool = true, fitEngine: FITParser.Engine = .configured) {
+    public init(validateFITCRC: Bool = true) {
         self.validateFITCRC = validateFITCRC
-        self.fitEngine = fitEngine
     }
 
     public func parse(url: URL) throws -> TelemetrySeries {
@@ -32,7 +30,7 @@ public struct TelemetryFileParser {
     public func parseActivity(url: URL) throws -> ParsedActivity {
         switch url.pathExtension.lowercased() {
         case "fit":
-            return try FITParser(validateCRC: validateFITCRC, engine: fitEngine).parseActivity(url: url)
+            return try FITParser(validateCRC: validateFITCRC).parseActivity(url: url)
         case "gpx":
             return try GPXParser().parseActivity(url: url)
         default:

@@ -7,7 +7,7 @@ app artwork, store configuration, and account integrations are not included
 and retain their upstream licenses. The copyright license does not grant
 rights to project names, logos, or other trademarks.
 
-The CLI links [FITCore](https://github.com/leeeboo/FITCore) for optional FIT
+The CLI links [FITCore](https://github.com/leeeboo/FITCore) for FIT
 decoding and normalization. Copyright (c) 2026 Leeeboo and FITCore contributors.
 FITCore uses the same MIT license text included in LICENSE. The exact source
 revision is pinned in Package.swift and Package.resolved.

@@ -125,10 +125,10 @@ private enum NativeReference {
                 let activity = try FITParser().parseActivity(data: data)
                 output = ReferenceOutput(series: activity.series, queries: input.queries ?? [], activity: activity, display: display)
             } else if input.operation == "correction" {
-                output = ReferenceOutput(samples: TelemetrySeries.correctingRunningDecelerations(in: input.samples ?? []))
+                output = ReferenceOutput(samples: try FITCoreTestSupport.correctingRunningDecelerations(in: input.samples ?? []))
             } else {
                 var series = TelemetrySeries(samples: input.samples ?? [], pausedRanges: input.pauses ?? [])
-                if input.operation == "altitude" { series = series.applyingQuantizedAltitudeDisplaySmoothing() }
+                if input.operation == "altitude" { series = try FITCoreTestSupport.smoothingAltitude(in: series) }
                 if input.rebuild == true { series = TelemetrySeries(samples: series.samples, pausedRanges: series.pausedRanges) }
                 output = ReferenceOutput(series: series, queries: input.queries ?? [], display: display)
             }

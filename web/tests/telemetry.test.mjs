@@ -91,7 +91,16 @@ test('FIT big endian signed values, fractional cycling cadence and invalid senti
   assert.equal(s.heartRate, undefined);
   assert.equal(s.powerWatts, undefined);
   assert.equal(s.verticalOscillationCentimeters, undefined);
-  assert.equal(s.distanceMeters, 0);
+  assert.equal(s.distanceMeters, undefined, 'A latitude alone cannot establish a distance');
+});
+
+test('FIT distinguishes absent distance and speed from a stationary sample', () => {
+  const missing = parseFIT(records([{ 3: 140 }])).samples[0];
+  const stopped = parseFIT(records([{ 3: 140, 5: 0, 6: 0 }])).samples[0];
+  assert.equal(missing.distanceMeters, undefined);
+  assert.equal(missing.speedMetersPerSecond, undefined);
+  assert.equal(stopped.distanceMeters, 0);
+  assert.equal(stopped.speedMetersPerSecond, 0);
 });
 
 test('FIT compressed timestamps omit timestamp bytes and handle rollover and redefinition', () => {

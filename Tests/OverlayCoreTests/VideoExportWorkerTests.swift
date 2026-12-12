@@ -281,8 +281,7 @@ final class VideoExportWorkerTests: XCTestCase {
         }
         try requireWorker()
         let media = URL(fileURLWithPath: path)
-        let outputFolder = root.appendingPathComponent(".build/video-worker-validation")
-            .appendingPathComponent(FITParser.Engine.configured.rawValue)
+        let outputFolder = root.appendingPathComponent(".build/video-worker-validation/fitcore")
         try FileManager.default.createDirectory(at: outputFolder, withIntermediateDirectories: true)
         let files = ["multi/1.mov", "multi/2.mov", "multi/3.mov", "1kmrun.mov"]
         let assets = try files.enumerated().map { index, file in

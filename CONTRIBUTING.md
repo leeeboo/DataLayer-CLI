@@ -18,13 +18,13 @@ swift build -c release --product overlay
 swift test
 ```
 
-FIT imports use the Swift parser by default. To check the same inputs with
-the pinned [FITCore](https://github.com/leeeboo/FITCore) implementation,
-set `DLS_FIT_ENGINE=fitcore` in the process environment. For example, run
-`DLS_FIT_ENGINE=fitcore swift test --filter FITParserTests` on macOS or Linux.
-The setting only changes FIT decoding and normalization. GPX and the existing
-Swift playback and rendering code are unchanged. A parsing error is returned
-directly without retrying with the other parser.
+The native apps and CLI use the pinned [FITCore](https://github.com/leeeboo/FITCore)
+library for all FIT decoding and normalization. `FITCoreReader` maps the results
+onto the Swift playback timeline, including intervals with missing timer events.
+GPX imports continue to use Swift. Run `swift test --filter FITParserTests` for
+FIT changes. After reviewing native changes, regenerate the Web editor's test
+fixtures with `node web/tests/generate-native-goldens.mjs` and verify them with
+`npm --prefix web run test:unit`.
 
 Tests generate their own media. Do not commit personal videos, activities,
 projects, credentials or build output. Add new documentation paths to
@@ -43,7 +43,7 @@ plus native Windows/Linux CLI backends, and must not import SwiftUI/AppKit/UIKit
 Submit Core changes here. Update the app repository's submodule revision only
 after its integration checks pass; do not synchronize copies of Core source files.
 
-There are no third-party Swift package dependencies. Apple platforms use system
+SwiftPM pins FITCore by commit. Apple platforms use system
 frameworks. Windows/Linux use separately installed Cairo/Pango for drawing and
 FFmpeg/ffprobe for media, with software encoding. Dependencies retain their own licenses.
 

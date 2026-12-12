@@ -2,15 +2,15 @@
   "schemaVersion": 1,
   "sourceHashes": {
     "Sources/OverlayCore/Telemetry/TelemetrySample.swift": "70ec98c897edd743f4c035e32cecf306e2fe0ec0d3328b96e37f563dfee3e67a",
-    "Sources/OverlayCore/Telemetry/TelemetrySeries.swift": "554f128b78ff5ae70a4fb22d5cf36c50aafeb7abc509daecea6b414fd130d897",
+    "Sources/OverlayCore/Telemetry/TelemetrySeries.swift": "a5ff02c9c5e97fbb3049935cc77201406ba983ea6e87d462050b3e19f87f0757",
     "Sources/OverlayCore/Telemetry/ActivityTrim.swift": "dc1e123a24aa8d3c5f267edad753e0881d5997502eab8797ec3c60594de3420a",
     "Sources/OverlayCore/Telemetry/TelemetrySport.swift": "d13ab45dbf867c6ba63fe4b498935bed86d3e67135a03688699fb868e8fa1761",
     "Sources/OverlayCore/Rendering/OverlayTimeZone.swift": "882003a7b661d4ec3026d3ca7f7ba327ce1b5a82af3d2e6a6e05475bbcd78b67",
-    "Sources/OverlayCore/FIT/ByteReader.swift": "c7aa5c536618861daf929fa68f741173cb14cd32402a89a92af3923854dcb56e",
-    "Sources/OverlayCore/FIT/FITCRC.swift": "f65deb3cb7d9a7cf2bc85f375374cee56f1b1ace72f941c56c9745ddb283e1dc",
-    "Sources/OverlayCore/FIT/FITError.swift": "a96a788f43873d156c699ae49fdb0db71a9ee52bf7c4be9d36d22e4904a9c66e",
-    "Sources/OverlayCore/FIT/FITFieldDecoder.swift": "3e0a5f7269365428402c69705544aa09379391af4e97cdf3351e8e17cb72179b",
-    "Sources/OverlayCore/FIT/FITParser.swift": "56ca7448d15fa04f3e027a81f575ade0c248278c6481ea2c53676de571ad7111",
+    "Sources/OverlayCore/FIT/FITCoreReader.swift": "462b34e4cfe0db6b8aa1977b10e6186fbb2a465ef5872387c4019a4a143718c4",
+    "Sources/OverlayCore/FIT/FITError.swift": "c594b6af6738cbd221703d9300ce0d671ea57f42502314a895c94732ef1cd456",
+    "Sources/OverlayCore/FIT/FITParser.swift": "c2c75675feff35dd2366dcab4137de246f467fa1d86eca8780eb82a68facc54d",
+    "Tests/OverlayCoreTests/FITCoreTestSupport.swift": "367a242e36b385bc5b16750ccc268be8830e0587643d1f694ec3c5905c3a861e",
+    "Package.resolved": "cf53ca766338ca47b8912fedbf9b9611edefdee68a2dfeef191c9a47659587c7",
     "Sources/OverlayCore/Rendering/OverlayRenderer.swift": "52931004145d8e73dfff250bce7be4d2b9fd45e6cdcdcfbc6b9f7716b9eff91a",
     "Sources/OverlayCore/Rendering/OverlayRenderConfig.swift": "878aad1bed3fd6a1d0ebc240e327b3a0ae9623abffde93c73b1984d439f3e1b9",
     "Sources/OverlayCore/Rendering/OverlayLayout.swift": "61a1568d24f70af4d247f4e971d857335a88daa37e6b09f6400456b6fb4f9421"
@@ -10414,7 +10414,7 @@
             "date": 1700000007.001,
             "sample": {
               "cadence": 180,
-              "date": 1700000002.006,
+              "date": 1700000007.001,
               "distanceMeters": 6.003000000000001,
               "elapsed": 2.0010000000000003,
               "hasSyntheticDistance": false,
@@ -14087,11 +14087,9 @@
             "sample": {
               "altitudeMeters": 804,
               "date": 632065600,
-              "distanceMeters": 0,
               "elapsed": 0,
               "hasSyntheticDistance": false,
               "sourceAltitudeMeters": 804,
-              "speedMetersPerSecond": 0,
               "totalAscentMeters": 0
             },
             "wall": 0
@@ -14102,11 +14100,9 @@
             "sample": {
               "altitudeMeters": 804.1578947368421,
               "date": 632065601,
-              "distanceMeters": 0,
               "elapsed": 1,
               "hasSyntheticDistance": false,
               "sourceAltitudeMeters": 804,
-              "speedMetersPerSecond": 0,
               "totalAscentMeters": 0
             },
             "wall": 1
@@ -14117,11 +14113,9 @@
             "sample": {
               "altitudeMeters": 804.4166666666666,
               "date": 632065603,
-              "distanceMeters": 0,
               "elapsed": 3,
               "hasSyntheticDistance": false,
               "sourceAltitudeMeters": 804,
-              "speedMetersPerSecond": 0,
               "totalAscentMeters": 0
             },
             "wall": 3
@@ -14132,11 +14126,9 @@
             "sample": {
               "altitudeMeters": 804.5083333333333,
               "date": 632065603.5,
-              "distanceMeters": 0,
               "elapsed": 3.5,
               "hasSyntheticDistance": false,
               "sourceAltitudeMeters": 804.5,
-              "speedMetersPerSecond": 0,
               "totalAscentMeters": 0.5
             },
             "wall": 3.5
@@ -14147,11 +14139,9 @@
             "sample": {
               "altitudeMeters": 804.6,
               "date": 632065604,
-              "distanceMeters": 0,
               "elapsed": 4,
               "hasSyntheticDistance": false,
               "sourceAltitudeMeters": 805,
-              "speedMetersPerSecond": 0,
               "totalAscentMeters": 1
             },
             "wall": 4
@@ -14162,11 +14152,9 @@
             "sample": {
               "altitudeMeters": 805,
               "date": 632065608,
-              "distanceMeters": 0,
               "elapsed": 8,
               "hasSyntheticDistance": false,
               "sourceAltitudeMeters": 805,
-              "speedMetersPerSecond": 0,
               "totalAscentMeters": 1
             },
             "wall": 8
@@ -14176,91 +14164,73 @@
           {
             "altitudeMeters": 804,
             "date": 632065600,
-            "distanceMeters": 0,
             "elapsed": 0,
             "hasSyntheticDistance": false,
             "sourceAltitudeMeters": 804,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 0
           },
           {
             "altitudeMeters": 804.1578947368421,
             "date": 632065601,
-            "distanceMeters": 0,
             "elapsed": 1,
             "hasSyntheticDistance": false,
             "sourceAltitudeMeters": 804,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 0
           },
           {
             "altitudeMeters": 804.2727272727273,
             "date": 632065602,
-            "distanceMeters": 0,
             "elapsed": 2,
             "hasSyntheticDistance": false,
             "sourceAltitudeMeters": 804,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 0
           },
           {
             "altitudeMeters": 804.4166666666666,
             "date": 632065603,
-            "distanceMeters": 0,
             "elapsed": 3,
             "hasSyntheticDistance": false,
             "sourceAltitudeMeters": 804,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 0
           },
           {
             "altitudeMeters": 804.6,
             "date": 632065604,
-            "distanceMeters": 0,
             "elapsed": 4,
             "hasSyntheticDistance": false,
             "sourceAltitudeMeters": 805,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 1
           },
           {
             "altitudeMeters": 804.75,
             "date": 632065605,
-            "distanceMeters": 0,
             "elapsed": 5,
             "hasSyntheticDistance": false,
             "sourceAltitudeMeters": 805,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 1
           },
           {
             "altitudeMeters": 804.8636363636364,
             "date": 632065606,
-            "distanceMeters": 0,
             "elapsed": 6,
             "hasSyntheticDistance": false,
             "sourceAltitudeMeters": 805,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 1
           },
           {
             "altitudeMeters": 804.9473684210526,
             "date": 632065607,
-            "distanceMeters": 0,
             "elapsed": 7,
             "hasSyntheticDistance": false,
             "sourceAltitudeMeters": 805,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 1
           },
           {
             "altitudeMeters": 805,
             "date": 632065608,
-            "distanceMeters": 0,
             "elapsed": 8,
             "hasSyntheticDistance": false,
             "sourceAltitudeMeters": 805,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 1
           }
         ]
@@ -14281,10 +14251,8 @@
             "sample": {
               "altitudeMeters": 804,
               "date": 632065600,
-              "distanceMeters": 0,
               "elapsed": 0,
               "hasSyntheticDistance": false,
-              "speedMetersPerSecond": 0,
               "totalAscentMeters": 0
             },
             "wall": 0
@@ -14295,10 +14263,8 @@
             "sample": {
               "altitudeMeters": 804,
               "date": 632065603,
-              "distanceMeters": 0,
               "elapsed": 3,
               "hasSyntheticDistance": false,
-              "speedMetersPerSecond": 0,
               "totalAscentMeters": 0
             },
             "wall": 3
@@ -14309,10 +14275,8 @@
             "sample": {
               "altitudeMeters": 804.5,
               "date": 632065603.5,
-              "distanceMeters": 0,
               "elapsed": 3.5,
               "hasSyntheticDistance": false,
-              "speedMetersPerSecond": 0,
               "totalAscentMeters": 0.5
             },
             "wall": 3.5
@@ -14323,10 +14287,8 @@
             "sample": {
               "altitudeMeters": 805,
               "date": 632065604,
-              "distanceMeters": 0,
               "elapsed": 4,
               "hasSyntheticDistance": false,
-              "speedMetersPerSecond": 0,
               "totalAscentMeters": 1
             },
             "wall": 4
@@ -14337,10 +14299,8 @@
             "sample": {
               "altitudeMeters": 805,
               "date": 632065608,
-              "distanceMeters": 0,
               "elapsed": 8,
               "hasSyntheticDistance": false,
-              "speedMetersPerSecond": 0,
               "totalAscentMeters": 1
             },
             "wall": 8
@@ -14350,82 +14310,64 @@
           {
             "altitudeMeters": 804,
             "date": 632065600,
-            "distanceMeters": 0,
             "elapsed": 0,
             "hasSyntheticDistance": false,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 0
           },
           {
             "altitudeMeters": 804,
             "date": 632065601,
-            "distanceMeters": 0,
             "elapsed": 1,
             "hasSyntheticDistance": false,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 0
           },
           {
             "altitudeMeters": 804,
             "date": 632065602,
-            "distanceMeters": 0,
             "elapsed": 2,
             "hasSyntheticDistance": false,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 0
           },
           {
             "altitudeMeters": 804,
             "date": 632065603,
-            "distanceMeters": 0,
             "elapsed": 3,
             "hasSyntheticDistance": false,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 0
           },
           {
             "altitudeMeters": 805,
             "date": 632065604,
-            "distanceMeters": 0,
             "elapsed": 4,
             "hasSyntheticDistance": false,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 1
           },
           {
             "altitudeMeters": 805,
             "date": 632065605,
-            "distanceMeters": 0,
             "elapsed": 5,
             "hasSyntheticDistance": false,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 1
           },
           {
             "altitudeMeters": 805,
             "date": 632065606,
-            "distanceMeters": 0,
             "elapsed": 6,
             "hasSyntheticDistance": false,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 1
           },
           {
             "altitudeMeters": 805,
             "date": 632065607,
-            "distanceMeters": 0,
             "elapsed": 7,
             "hasSyntheticDistance": false,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 1
           },
           {
             "altitudeMeters": 805,
             "date": 632065608,
-            "distanceMeters": 0,
             "elapsed": 8,
             "hasSyntheticDistance": false,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 1
           }
         ]
@@ -14446,10 +14388,8 @@
             "sample": {
               "altitudeMeters": 804,
               "date": 632065600,
-              "distanceMeters": 0,
               "elapsed": 0,
               "hasSyntheticDistance": false,
-              "speedMetersPerSecond": 0,
               "totalAscentMeters": 0
             },
             "wall": 0
@@ -14460,10 +14400,8 @@
             "sample": {
               "altitudeMeters": 804.2,
               "date": 632065601,
-              "distanceMeters": 0,
               "elapsed": 1,
               "hasSyntheticDistance": false,
-              "speedMetersPerSecond": 0,
               "totalAscentMeters": 0
             },
             "wall": 1
@@ -14474,10 +14412,8 @@
             "sample": {
               "altitudeMeters": 804.4000000000001,
               "date": 632065602,
-              "distanceMeters": 0,
               "elapsed": 2,
               "hasSyntheticDistance": false,
-              "speedMetersPerSecond": 0,
               "totalAscentMeters": 0
             },
             "wall": 2
@@ -14488,10 +14424,8 @@
             "sample": {
               "altitudeMeters": 804.8,
               "date": 632065604,
-              "distanceMeters": 0,
               "elapsed": 4,
               "hasSyntheticDistance": false,
-              "speedMetersPerSecond": 0,
               "totalAscentMeters": 0
             },
             "wall": 4
@@ -14502,10 +14436,8 @@
             "sample": {
               "altitudeMeters": 805,
               "date": 632065605,
-              "distanceMeters": 0,
               "elapsed": 5,
               "hasSyntheticDistance": false,
-              "speedMetersPerSecond": 0,
               "totalAscentMeters": 1
             },
             "wall": 5
@@ -14515,55 +14447,43 @@
           {
             "altitudeMeters": 804,
             "date": 632065600,
-            "distanceMeters": 0,
             "elapsed": 0,
             "hasSyntheticDistance": false,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 0
           },
           {
             "altitudeMeters": 804.2,
             "date": 632065601,
-            "distanceMeters": 0,
             "elapsed": 1,
             "hasSyntheticDistance": false,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 0
           },
           {
             "altitudeMeters": 804.4000000000001,
             "date": 632065602,
-            "distanceMeters": 0,
             "elapsed": 2,
             "hasSyntheticDistance": false,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 0
           },
           {
             "altitudeMeters": 804.5999999999999,
             "date": 632065603,
-            "distanceMeters": 0,
             "elapsed": 3,
             "hasSyntheticDistance": false,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 0
           },
           {
             "altitudeMeters": 804.8,
             "date": 632065604,
-            "distanceMeters": 0,
             "elapsed": 4,
             "hasSyntheticDistance": false,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 0
           },
           {
             "altitudeMeters": 805,
             "date": 632065605,
-            "distanceMeters": 0,
             "elapsed": 5,
             "hasSyntheticDistance": false,
-            "speedMetersPerSecond": 0,
             "totalAscentMeters": 1
           }
         ]
@@ -15564,7 +15484,7 @@
               "latitude": 0,
               "longitude": 0,
               "speedMetersPerSecond": 4.5,
-              "totalCalories": 18.45444059976932
+              "totalCalories": 18.454440599769317
             },
             "wall": 24
           },
@@ -15615,7 +15535,7 @@
               "latitude": 0,
               "longitude": 0,
               "speedMetersPerSecond": 4.5,
-              "totalCalories": 19.992310649750095
+              "totalCalories": 19.996155324875048
             },
             "wall": 26.005
           },
@@ -15632,7 +15552,7 @@
               "latitude": 0,
               "longitude": 0,
               "speedMetersPerSecond": 4.5,
-              "totalCalories": 19.992310649750095
+              "totalCalories": 20
             },
             "wall": 26.01
           }
@@ -15660,7 +15580,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4.5,
-            "totalCalories": 0.7689350249903883
+            "totalCalories": 0.7689350249903882
           },
           {
             "cadence": 180,
@@ -15672,7 +15592,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4.5,
-            "totalCalories": 1.5378700499807767
+            "totalCalories": 1.5378700499807765
           },
           {
             "cadence": 180,
@@ -15684,7 +15604,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4.5,
-            "totalCalories": 2.306805074971165
+            "totalCalories": 2.3068050749711646
           },
           {
             "cadence": 180,
@@ -15696,7 +15616,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4.5,
-            "totalCalories": 3.0757400999615534
+            "totalCalories": 3.075740099961553
           },
           {
             "cadence": 180,
@@ -15708,7 +15628,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4.5,
-            "totalCalories": 3.8446751249519417
+            "totalCalories": 3.8446751249519413
           },
           {
             "cadence": 180,
@@ -15720,7 +15640,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4.5,
-            "totalCalories": 4.61361014994233
+            "totalCalories": 4.613610149942329
           },
           {
             "cadence": 180,
@@ -15732,7 +15652,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4.5,
-            "totalCalories": 5.3825451749327184
+            "totalCalories": 5.382545174932718
           },
           {
             "cadence": 180,
@@ -15744,7 +15664,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4.5,
-            "totalCalories": 6.151480199923107
+            "totalCalories": 6.151480199923106
           },
           {
             "cadence": 180,
@@ -15768,7 +15688,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4.5,
-            "totalCalories": 7.6893502499038835
+            "totalCalories": 7.689350249903883
           },
           {
             "cadence": 180,
@@ -15792,7 +15712,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4.5,
-            "totalCalories": 9.22722029988466
+            "totalCalories": 9.227220299884658
           },
           {
             "cadence": 180,
@@ -15816,7 +15736,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4.5,
-            "totalCalories": 10.765090349865437
+            "totalCalories": 10.765090349865435
           },
           {
             "cadence": 180,
@@ -15828,7 +15748,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4.5,
-            "totalCalories": 11.534025374855824
+            "totalCalories": 11.534025374855823
           },
           {
             "cadence": 180,
@@ -15840,7 +15760,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4.5,
-            "totalCalories": 12.302960399846214
+            "totalCalories": 12.302960399846212
           },
           {
             "cadence": 180,
@@ -15852,7 +15772,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4.5,
-            "totalCalories": 13.071895424836603
+            "totalCalories": 13.071895424836601
           },
           {
             "cadence": 180,
@@ -15888,7 +15808,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4.5,
-            "totalCalories": 15.378700499807767
+            "totalCalories": 15.378700499807765
           },
           {
             "cadence": 180,
@@ -15924,7 +15844,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4.5,
-            "totalCalories": 17.685505574778933
+            "totalCalories": 17.68550557477893
           },
           {
             "cadence": 180,
@@ -15936,7 +15856,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4.5,
-            "totalCalories": 18.45444059976932
+            "totalCalories": 18.454440599769317
           },
           {
             "cadence": 180,
@@ -15972,7 +15892,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4.5,
-            "totalCalories": 19.992310649750095
+            "totalCalories": 20
           }
         ]
       }
@@ -16084,7 +16004,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4,
-            "totalCalories": 0.7692307692307692
+            "totalCalories": 0.7692307692307693
           },
           {
             "cadence": 180,
@@ -16096,7 +16016,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4,
-            "totalCalories": 1.5384615384615383
+            "totalCalories": 1.5384615384615385
           },
           {
             "cadence": 180,
@@ -16108,7 +16028,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4,
-            "totalCalories": 2.3076923076923075
+            "totalCalories": 2.307692307692308
           },
           {
             "cadence": 180,
@@ -16120,7 +16040,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4,
-            "totalCalories": 3.0769230769230766
+            "totalCalories": 3.076923076923077
           },
           {
             "cadence": 180,
@@ -16144,7 +16064,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4,
-            "totalCalories": 4.615384615384615
+            "totalCalories": 4.615384615384616
           },
           {
             "cadence": 180,
@@ -16156,7 +16076,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4,
-            "totalCalories": 5.384615384615385
+            "totalCalories": 5.384615384615384
           },
           {
             "cadence": 180,
@@ -16168,7 +16088,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4,
-            "totalCalories": 6.153846153846153
+            "totalCalories": 6.153846153846154
           },
           {
             "cadence": 180,
@@ -16180,7 +16100,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4,
-            "totalCalories": 6.9230769230769225
+            "totalCalories": 6.923076923076923
           },
           {
             "cadence": 180,
@@ -16216,7 +16136,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4,
-            "totalCalories": 9.23076923076923
+            "totalCalories": 9.230769230769232
           },
           {
             "cadence": 180,
@@ -16240,7 +16160,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4,
-            "totalCalories": 10.76923076923077
+            "totalCalories": 10.769230769230768
           },
           {
             "cadence": 180,
@@ -16252,7 +16172,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4,
-            "totalCalories": 11.538461538461538
+            "totalCalories": 11.538461538461537
           },
           {
             "cadence": 180,
@@ -16264,7 +16184,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4,
-            "totalCalories": 12.307692307692307
+            "totalCalories": 12.307692307692308
           },
           {
             "cadence": 180,
@@ -16288,7 +16208,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4,
-            "totalCalories": 13.846153846153845
+            "totalCalories": 13.846153846153847
           },
           {
             "cadence": 180,
@@ -16360,7 +16280,7 @@
             "latitude": 0,
             "longitude": 0,
             "speedMetersPerSecond": 4,
-            "totalCalories": 18.46153846153846
+            "totalCalories": 18.461538461538463
           },
           {
             "cadence": 180,
@@ -18827,10 +18747,8 @@
             "sample": {
               "cadence": 161,
               "date": 632065600,
-              "distanceMeters": 0,
               "elapsed": 0,
               "hasSyntheticDistance": false,
-              "speedMetersPerSecond": 0,
               "temperatureCelsius": -12
             },
             "wall": 0
@@ -18841,10 +18759,8 @@
             "sample": {
               "cadence": 161,
               "date": 632065600.49,
-              "distanceMeters": 0,
               "elapsed": 0.49,
               "hasSyntheticDistance": false,
-              "speedMetersPerSecond": 0,
               "temperatureCelsius": -12
             },
             "wall": 0.49
@@ -18855,10 +18771,8 @@
             "sample": {
               "cadence": 164,
               "date": 632065600.5,
-              "distanceMeters": 0,
               "elapsed": 0.5,
               "hasSyntheticDistance": false,
-              "speedMetersPerSecond": 0,
               "temperatureCelsius": -11
             },
             "wall": 0.5
@@ -18869,10 +18783,8 @@
             "sample": {
               "cadence": 164,
               "date": 632065601,
-              "distanceMeters": 0,
               "elapsed": 1,
               "hasSyntheticDistance": false,
-              "speedMetersPerSecond": 0,
               "temperatureCelsius": -11
             },
             "wall": 1
@@ -18882,19 +18794,15 @@
           {
             "cadence": 161,
             "date": 632065600,
-            "distanceMeters": 0,
             "elapsed": 0,
             "hasSyntheticDistance": false,
-            "speedMetersPerSecond": 0,
             "temperatureCelsius": -12
           },
           {
             "cadence": 164,
             "date": 632065601,
-            "distanceMeters": 0,
             "elapsed": 1,
             "hasSyntheticDistance": false,
-            "speedMetersPerSecond": 0,
             "temperatureCelsius": -11
           }
         ],
@@ -18916,10 +18824,8 @@
             "sample": {
               "cadence": 81,
               "date": 632065600,
-              "distanceMeters": 0,
               "elapsed": 0,
               "hasSyntheticDistance": false,
-              "speedMetersPerSecond": 0,
               "temperatureCelsius": -12
             },
             "wall": 0
@@ -18930,10 +18836,8 @@
             "sample": {
               "cadence": 81,
               "date": 632065600.49,
-              "distanceMeters": 0,
               "elapsed": 0.49,
               "hasSyntheticDistance": false,
-              "speedMetersPerSecond": 0,
               "temperatureCelsius": -12
             },
             "wall": 0.49
@@ -18944,10 +18848,8 @@
             "sample": {
               "cadence": 82,
               "date": 632065600.5,
-              "distanceMeters": 0,
               "elapsed": 0.5,
               "hasSyntheticDistance": false,
-              "speedMetersPerSecond": 0,
               "temperatureCelsius": -11
             },
             "wall": 0.5
@@ -18958,10 +18860,8 @@
             "sample": {
               "cadence": 82,
               "date": 632065601,
-              "distanceMeters": 0,
               "elapsed": 1,
               "hasSyntheticDistance": false,
-              "speedMetersPerSecond": 0,
               "temperatureCelsius": -11
             },
             "wall": 1
@@ -18971,19 +18871,15 @@
           {
             "cadence": 81,
             "date": 632065600,
-            "distanceMeters": 0,
             "elapsed": 0,
             "hasSyntheticDistance": false,
-            "speedMetersPerSecond": 0,
             "temperatureCelsius": -12
           },
           {
             "cadence": 82,
             "date": 632065601,
-            "distanceMeters": 0,
             "elapsed": 1,
             "hasSyntheticDistance": false,
-            "speedMetersPerSecond": 0,
             "temperatureCelsius": -11
           }
         ],

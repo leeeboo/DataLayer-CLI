@@ -25,10 +25,10 @@ schema, and export validation behavior are preserved.
   human contribution author was found. Copyright notices retain Leeeboo and
   DataLayer Studio contributors; the owner authorized the MIT grant.
 - No selected Swift file carries a conflicting third-party copyright or
-  license header. Imports and package dependencies were reviewed: the CLI
-  distribution uses Apple system frameworks and has no third-party Swift
-  package dependencies. Those frameworks are provided by macOS, not bundled.
-- FIT/GPX parsing code is the repository's Swift implementation. No Garmin
+  license header. The original macOS distribution used Apple system frameworks
+  with no Swift package dependencies. FITCore was added after this baseline.
+- The original Swift FIT parser has been replaced by FITCore in the native
+  apps and CLI. The GPX parser remains in Swift. No Garmin
   SDK, python-garminconnect, ZIPFoundation, vendor binaries, or protocol
   reference documents are copied into this distribution. CRC lookup values,
   format identifiers, and XML namespace identifiers are format/algorithm
