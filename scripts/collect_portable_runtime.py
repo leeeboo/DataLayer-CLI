@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
@@ -18,6 +19,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SWIFT_TAG = "swift-6.1.2-RELEASE"
 # Microsoft publishes the current attachment at https://visualstudio.microsoft.com/license-terms/vs2022-cruntime/
 VC_RUNTIME_LICENSE_URL = "https://visualstudio.microsoft.com/wp-content/uploads/2026/07/Visual-C-Runtime-2015-2022-License-1-2-1.docx"
+VC_RUNTIME_LICENSE_SHA256 = "f1e3d56ceb2ad68aae0711b910375009e651ac5530fa0760f0dea6e81e54fae1"
 LINUX_LAUNCHER = '''#!/bin/sh
 set -eu
 root=$(dirname "$(readlink -f "$0")")
@@ -53,6 +55,25 @@ def download(url, path):
     print("Fetching " + path.name, flush=True)
     with urllib.request.urlopen(url, timeout=120) as response, path.open("wb") as output:
         shutil.copyfileobj(response, output)
+
+
+def download_vc_runtime_license(path):
+    with tempfile.TemporaryDirectory(dir=path.parent) as directory:
+        candidate = pathlib.Path(directory) / path.name
+        try:
+            download(VC_RUNTIME_LICENSE_URL, candidate)
+        except urllib.error.HTTPError as error:
+            if error.code != 403:
+                raise
+            # Microsoft's public attachment intermittently rejects urllib in CI.
+            # Use the installed curl client against the same HTTPS URL.
+            print("Retrying Microsoft runtime license with curl", flush=True)
+            subprocess.run(["curl", "--fail", "--location", "--silent", "--show-error",
+                            "--proto", "=https", "--max-time", "120", "--retry", "2",
+                            "--output", str(candidate), VC_RUNTIME_LICENSE_URL], check=True)
+        if digest(candidate) != VC_RUNTIME_LICENSE_SHA256:
+            raise ValueError("Microsoft VC runtime license checksum mismatch")
+        candidate.replace(path)
 
 
 def copy_git_source_notices(archive, destination, tar_tool, names, notice):
@@ -320,7 +341,7 @@ def collect(binary, destination, source_directory):
         # Preserve the redistribution terms of the app-local Microsoft CRT, if used.
         if any(f["provider"] == "Microsoft-VC-Runtime" for f in files):
             license = destination / "licenses/Microsoft-VC-Runtime.docx"
-            download(VC_RUNTIME_LICENSE_URL, license)
+            download_vc_runtime_license(license)
             with zipfile.ZipFile(license) as archive:
                 text = ET.fromstring(archive.read("word/document.xml"))
                 ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}

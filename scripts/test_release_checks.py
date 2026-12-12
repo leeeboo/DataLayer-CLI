@@ -11,6 +11,7 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+import urllib.error
 import zipfile
 import xml.etree.ElementTree as ET
 from unittest.mock import patch
@@ -21,6 +22,38 @@ import collect_portable_runtime as runtime
 
 
 class ReleaseChecks(unittest.TestCase):
+    def testWindowsLicenseRetriesOnlyForbiddenAndChecksBothDownloads(self):
+        url = runtime.VC_RUNTIME_LICENSE_URL
+        terms = b"expected license attachment"
+
+        def curl(args, *, check):
+            self.assertTrue(check)
+            self.assertEqual((args[0], args[-1]), ("curl", url))
+            self.assertIn("--fail", args)
+            pathlib.Path(args[args.index("--output") + 1]).write_bytes(terms)
+
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(runtime, "VC_RUNTIME_LICENSE_SHA256", hashlib.sha256(terms).hexdigest()), \
+             patch.object(runtime.urllib.request, "urlopen") as request, \
+             patch.object(runtime.subprocess, "run", side_effect=curl) as retry:
+            path = pathlib.Path(directory) / "Microsoft-VC-Runtime.docx"
+            request.return_value = io.BytesIO(b"unexpected response")
+            with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                runtime.download_vc_runtime_license(path)
+            self.assertFalse(path.exists())
+            request.side_effect = urllib.error.HTTPError(url, 404, "Not found", {}, None)
+            with self.assertRaises(urllib.error.HTTPError):
+                runtime.download_vc_runtime_license(path)
+            retry.assert_not_called()
+            request.side_effect = urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
+            runtime.download_vc_runtime_license(path)
+            retry.assert_called_once()
+            self.assertEqual(path.read_bytes(), terms)
+            with patch.object(runtime, "VC_RUNTIME_LICENSE_SHA256", "0" * 64):
+                with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                    runtime.download_vc_runtime_license(path)
+            self.assertEqual(path.read_bytes(), terms)
+
     def testGitMirrorNoticesUseThePinnedCommitOrTagInsteadOfHead(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)
