@@ -47,6 +47,13 @@ schema, and export validation behavior are preserved.
 
 ## Ongoing checks and limits
 
+On 2026-12-12 the shared core added the public, MIT-licensed
+[FITCore](https://github.com/leeeboo/FITCore) package as a revision-pinned
+dependency. Its C++17 target contains FIT decoding, normalization and
+sampling. The adapter imports its C interface and copies the normalized
+values into the existing Swift model. No application or plug-in code is
+required. See NOTICE.md for attribution.
+
 New files require an audit/files.json update and renewed provenance review.
 New dependencies or copied/adapted code require compatible notices before publication.
 Public CLI/core contributions are MIT; other upstream contributions retain

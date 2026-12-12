@@ -148,11 +148,8 @@ private struct FITTimerTimeline {
         self.checkpoints = checkpoints
     }
 
-    func elapsed(at timestamp: UInt32) -> TimeInterval {
-        let wallElapsed = max(
-            0,
-            TimeInterval(Int64(timestamp) - Int64(activityStartTimestamp))
-        )
+    func elapsed(at timestamp: TimeInterval) -> TimeInterval {
+        let wallElapsed = max(0, timestamp - TimeInterval(activityStartTimestamp))
         guard hasTimerStart else {
             return wallElapsed
         }
@@ -161,7 +158,7 @@ private struct FITTimerTimeline {
         var high = checkpoints.count
         while low < high {
             let middle = (low + high) / 2
-            if checkpoints[middle].timestamp <= timestamp {
+            if TimeInterval(checkpoints[middle].timestamp) <= timestamp {
                 low = middle + 1
             } else {
                 high = middle
@@ -173,10 +170,7 @@ private struct FITTimerTimeline {
         guard let runningSince = checkpoint.runningSince else {
             return checkpoint.activeElapsed
         }
-        let elapsed = checkpoint.activeElapsed + max(
-            0,
-            TimeInterval(Int64(timestamp) - Int64(runningSince))
-        )
+        let elapsed = checkpoint.activeElapsed + max(0, timestamp - TimeInterval(runningSince))
         return max(0, elapsed)
     }
 }
@@ -240,6 +234,17 @@ private struct CompressedDistanceAccumulator {
 }
 
 public final class FITParser {
+    public enum Engine: String, Sendable {
+        case swift
+        case fitCore = "fitcore"
+
+        /// Only an explicit opt-in changes the parser used by app and CLI imports.
+        public static var configured: Engine {
+            ProcessInfo.processInfo.environment["DLS_FIT_ENGINE"] == "fitcore" ? .fitCore : .swift
+        }
+    }
+
+    private let engine: Engine
     static let maximumFileSizeBytes = 64 * 1024 * 1024
     /// FIT Profile manufacturer id used by COROS Wearables.
     static let corosManufacturerID = 294
@@ -252,8 +257,9 @@ public final class FITParser {
     private let lapAnchorMergeToleranceSeconds: TimeInterval = 0.25
     private let minimumFinalSampleSpeedWindowSeconds: TimeInterval = 1
 
-    public init(validateCRC: Bool = true) {
+    public init(validateCRC: Bool = true, engine: Engine = .configured) {
         self.validateCRC = validateCRC
+        self.engine = engine
     }
 
     public func parse(url: URL) throws -> TelemetrySeries {
@@ -277,6 +283,9 @@ public final class FITParser {
             throw FITError.fileTooLarge(maximumBytes: Self.maximumFileSizeBytes, actualBytes: data.count)
         }
         guard data.count >= 14 else { throw FITError.fileTooSmall }
+        if engine == .fitCore {
+            return try FITCoreReader.parse(data, validateCRC: validateCRC)
+        }
         // Data slices retain their original indices; FIT offsets are relative to this file.
         let data = data.startIndex == 0 ? data : Data(data)
 
@@ -480,7 +489,12 @@ public final class FITParser {
             activityStartTimestamp: activityStartTimestamp,
             timerEvents: timerEvents
         ) {
-            series = TelemetrySeries(samples: series.samples + [correctedFinalSample], pausedRanges: pausedRanges)
+            var samples = series.samples
+            // Resampling keeps the first sample at a given time. A distance-only
+            // correction must replace that sample instead of adding a duplicate.
+            if samples.last?.elapsed == correctedFinalSample.elapsed { samples.removeLast() }
+            samples.append(correctedFinalSample)
+            series = TelemetrySeries(samples: samples, pausedRanges: pausedRanges)
         }
         if manufacturers.contains(Self.corosManufacturerID) {
             series = series.applyingQuantizedAltitudeDisplaySmoothing()
@@ -992,20 +1006,23 @@ public final class FITParser {
             return nil
         }
 
-        let currentDuration = currentSeries.duration
-        let currentDistance = currentSeries.sample(at: currentDuration).distanceMeters
+        // Summary timer values and stored samples exclude pauses. Only convert
+        // to wall time at the boundary of the public lookup APIs.
+        let currentDuration = currentSeries.activeDuration
+        guard var finalSample = currentSeries.samples.last else { return nil }
+        let currentDistance = finalSample.distanceMeters
         let needsDurationCorrection = authoritative.elapsed > currentDuration + 0.000_5
         let needsDistanceCorrection = authoritative.distance > (currentDistance ?? 0) + 0.01
         guard needsDurationCorrection || needsDistanceCorrection else {
             return nil
         }
 
-        var finalSample = currentSeries.sample(at: currentDuration)
         finalSample.elapsed = max(authoritative.elapsed, currentDuration)
         finalSample.hasSyntheticDistance = true
         finalSample.distanceMeters = max(authoritative.distance, currentDistance ?? 0)
 
-        if let date = currentSeries.date(atElapsed: finalSample.elapsed) {
+        let finalWall = currentSeries.wallElapsed(forActiveElapsed: finalSample.elapsed)
+        if let date = currentSeries.date(atElapsed: finalWall) {
             finalSample.date = date
         } else if let timestamp = authoritative.timestamp {
             let fitEpoch = Date(timeIntervalSince1970: 631_065_600)
@@ -1065,24 +1082,9 @@ public final class FITParser {
                 continue
             }
 
-            let startElapsed: TimeInterval
-            if let startTime = lap.startTime {
-                startElapsed = timerElapsed(
-                    for: startTime,
-                    activityStartTimestamp: activityStartTimestamp,
-                    timerEvents: timerEvents
-                )
-            } else if let timestamp = lap.timestamp {
-                startElapsed = timerElapsed(
-                    for: timestamp,
-                    activityStartTimestamp: activityStartTimestamp,
-                    timerEvents: timerEvents
-                ) - duration
-            } else {
-                continue
-            }
-
-            var anchorElapsed = startElapsed + duration
+            guard var anchorElapsed = lapEndElapsed(
+                lap, activityStartTimestamp: activityStartTimestamp, timerEvents: timerEvents
+            ) else { continue }
             // 记录距离已在结束时间戳处精确到达分段累计值时，锚点直接落在该时刻，
             // 避免 start+duration 略早于记录时间线时把补账距离挤进极短时间造成段速尖峰；
             // 记录仍落后于分段累计的场合保持 start+duration，让锚点继续修正记录滞后
@@ -1095,7 +1097,9 @@ public final class FITParser {
                 if timestampElapsed.isFinite,
                    timestampElapsed > 0,
                    abs(timestampElapsed - anchorElapsed) > 0.000_5,
-                   let candidateDistance = currentSeries.sample(at: timestampElapsed).distanceMeters,
+                   let candidateDistance = currentSeries.sample(
+                       at: currentSeries.wallElapsed(forActiveElapsed: timestampElapsed)
+                   ).distanceMeters,
                    abs(candidateDistance - cumulativeDistance) <= 0.01 {
                     anchorElapsed = timestampElapsed
                 }
@@ -1109,7 +1113,8 @@ public final class FITParser {
                 continue
             }
 
-            var anchor = currentSeries.sample(at: anchorElapsed)
+            let anchorWall = currentSeries.wallElapsed(forActiveElapsed: anchorElapsed)
+            var anchor = currentSeries.sample(at: anchorWall)
             guard let currentDistance = anchor.distanceMeters,
                   abs(currentDistance - cumulativeDistance) <= lapAnchorDistanceToleranceMeters else {
                 continue
@@ -1118,7 +1123,7 @@ public final class FITParser {
             anchor.elapsed = anchorElapsed
             anchor.distanceMeters = cumulativeDistance
             anchor.hasSyntheticDistance = true
-            if let date = currentSeries.date(atElapsed: anchorElapsed) {
+            if let date = currentSeries.date(atElapsed: anchorWall) {
                 anchor.date = date
             }
             anchors.append(anchor)
@@ -1189,8 +1194,9 @@ public final class FITParser {
 
     private func lapEndElapsed(_ lap: RawFITLap, activityStartTimestamp: UInt32, timerEvents: [RawFITEvent]) -> TimeInterval? {
         if let startTime = lap.startTime,
-           let duration = lap.totalTimerTimeSeconds ?? lap.totalElapsedTimeSeconds {
-            return timerElapsed(for: startTime, activityStartTimestamp: activityStartTimestamp, timerEvents: timerEvents) + duration
+           let end = summaryEnd(startTime, timer: lap.totalTimerTimeSeconds, wall: lap.totalElapsedTimeSeconds,
+                                activityStartTimestamp: activityStartTimestamp, timerEvents: timerEvents) {
+            return end
         }
         guard let timestamp = lap.timestamp, timestamp >= activityStartTimestamp else {
             return nil
@@ -1200,13 +1206,22 @@ public final class FITParser {
 
     private func sessionEndElapsed(_ session: RawFITSession, activityStartTimestamp: UInt32, timerEvents: [RawFITEvent]) -> TimeInterval? {
         if let startTime = session.startTime,
-           let duration = session.totalTimerTimeSeconds ?? session.totalElapsedTimeSeconds {
-            return timerElapsed(for: startTime, activityStartTimestamp: activityStartTimestamp, timerEvents: timerEvents) + duration
+           let end = summaryEnd(startTime, timer: session.totalTimerTimeSeconds, wall: session.totalElapsedTimeSeconds,
+                                activityStartTimestamp: activityStartTimestamp, timerEvents: timerEvents) {
+            return end
         }
         guard let timestamp = session.timestamp, timestamp > activityStartTimestamp else {
             return nil
         }
         return timerElapsed(for: timestamp, activityStartTimestamp: activityStartTimestamp, timerEvents: timerEvents)
+    }
+
+    private func summaryEnd(_ start: UInt32, timer: TimeInterval?, wall: TimeInterval?,
+                            activityStartTimestamp: UInt32, timerEvents: [RawFITEvent]) -> TimeInterval? {
+        let timeline = FITTimerTimeline(activityStartTimestamp: activityStartTimestamp, events: timerEvents)
+        if let timer { return timeline.elapsed(at: TimeInterval(start)) + timer }
+        // An elapsed-only summary already includes pauses, including fractional seconds.
+        return wall.map { timeline.elapsed(at: TimeInterval(start) + $0) }
     }
 
     private func timerElapsed(
@@ -1217,7 +1232,7 @@ public final class FITParser {
         FITTimerTimeline(
             activityStartTimestamp: activityStartTimestamp,
             events: timerEvents
-        ).elapsed(at: timestamp)
+        ).elapsed(at: TimeInterval(timestamp))
     }
 
     private func calories(at elapsed: TimeInterval, points: [CaloriePoint]) -> Double? {

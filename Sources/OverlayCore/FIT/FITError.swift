@@ -11,6 +11,8 @@ public enum FITError: Error, CustomStringConvertible {
     case malformedRecord(offset: Int)
     case missingDefinition(localMessageType: UInt8)
     case noRecordMessages
+    case recordLimitExceeded(limit: Int)
+    case activityDurationLimitExceeded(maximumSeconds: Int)
 
     public var description: String {
         switch self {
@@ -34,6 +36,10 @@ public enum FITError: Error, CustomStringConvertible {
             return "FIT data message references missing local definition \(localMessageType)."
         case .noRecordMessages:
             return "FIT file contains no standard record messages."
+        case let .recordLimitExceeded(limit):
+            return "FIT file exceeds the limit of \(limit) messages."
+        case let .activityDurationLimitExceeded(maximumSeconds):
+            return "FIT activity exceeds the limit of \(maximumSeconds) seconds."
         }
     }
 }

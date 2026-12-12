@@ -1,0 +1,13 @@
+{
+  "pins" : [
+    {
+      "identity" : "fitcore",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/leeeboo/FITCore.git",
+      "state" : {
+        "revision" : "c4ec22834e447f0350c3d6394e39313c2063556f"
+      }
+    }
+  ],
+  "version" : 2
+}

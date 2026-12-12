@@ -7,7 +7,12 @@ app artwork, store configuration, and account integrations are not included
 and retain their upstream licenses. The copyright license does not grant
 rights to project names, logos, or other trademarks.
 
-This distribution has no third-party Swift package dependencies. It uses
+The CLI links [FITCore](https://github.com/leeeboo/FITCore) for optional FIT
+decoding and normalization. Copyright (c) 2026 Leeeboo and FITCore contributors.
+FITCore uses the same MIT license text included in LICENSE. The exact source
+revision is pinned in Package.swift and Package.resolved.
+
+The app and CLI use
 Apple system frameworks on macOS/iOS, including AVFoundation, CoreGraphics, CoreText,
 CoreImage, Metal, and VideoToolbox, supplied by the Apple operating system and not redistributed.
 

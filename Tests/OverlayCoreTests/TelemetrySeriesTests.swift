@@ -1026,6 +1026,24 @@ extension TelemetrySeriesTests {
         XCTAssertEqual(trimmed.sample(at: 10).distanceMeters ?? -1, 6, accuracy: 0.01)
     }
 
+    func testTrimKeepsPartialAndPauseOnlyWallTime() {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        let series = TelemetrySeries(samples: [
+            .init(elapsed: 0, date: start, distanceMeters: 0),
+            .init(elapsed: 5, date: start.addingTimeInterval(5), distanceMeters: 15),
+            .init(elapsed: 10, date: start.addingTimeInterval(18), distanceMeters: 30)
+        ], pausedRanges: [.init(start: 5, duration: 8)])
+        let tail = series.trimmed(by: .init(startSeconds: 3, endSeconds: 10.25))
+        XCTAssertEqual(tail.duration, 7.25)
+        XCTAssertEqual(tail.activeDuration, 2)
+        XCTAssertEqual(tail.sample(at: 7.25).distanceMeters, tail.sample(at: 2).distanceMeters)
+        let paused = series.trimmed(by: .init(startSeconds: 7, endSeconds: 11))
+        XCTAssertEqual(paused.duration, 4)
+        XCTAssertEqual(paused.activeDuration, 0)
+        XCTAssertEqual(paused.activityStartDate, start.addingTimeInterval(7))
+        XCTAssertEqual(paused.date(atElapsed: 4), start.addingTimeInterval(11))
+    }
+
     func testOverlappingPausedRangesAreMergedAndInvalidOnesDropped() {
         let series = TelemetrySeries(
             samples: [

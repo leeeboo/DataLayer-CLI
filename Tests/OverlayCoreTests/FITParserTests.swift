@@ -3,6 +3,107 @@ import Foundation
 import XCTest
 
 final class FITParserTests: XCTestCase {
+    func testSessionTailAndLapUseTimerTimeAfterAPause() throws {
+        for timerMilliseconds: UInt32 in [15_500, .max] {
+            var content = Data()
+            appendStandardRecordDefinition(localMessageType: 0, to: &content)
+            appendEventDefinition(localMessageType: 1, to: &content)
+            appendSessionSummaryDefinition(localMessageType: 2, to: &content)
+            appendLapSummaryDefinition(localMessageType: 3, to: &content)
+            appendTimerStartEvent(timestamp: 1_000, localMessageType: 1, to: &content)
+            for (second, meters) in [(0, 0), (5, 15), (75, 45)] {
+                appendRecord(TestRecord(timestamp: UInt32(1_000 + second), latitude: 0, longitude: 0,
+                    distanceMeters: Double(meters), speed: 3, heartRate: 150, cadence: 80),
+                    localMessageType: 0, to: &content)
+                if second == 5 {
+                    appendTimerStopEvent(timestamp: 1_005, localMessageType: 1, to: &content)
+                    appendTimerStartEvent(timestamp: 1_065, localMessageType: 1, to: &content)
+                }
+            }
+            appendLapSummary(timestamp: 1_073, startTime: 1_000, totalElapsedMilliseconds: 73_000,
+                totalTimerMilliseconds: 13_000, totalDistanceMeters: 40, totalCalories: 1, localMessageType: 3, to: &content)
+            appendSessionSummary(timestamp: 1_075, startTime: 1_000, totalElapsedMilliseconds: 75_500,
+                totalTimerMilliseconds: timerMilliseconds, totalDistanceMeters: 46.5, totalCalories: 2,
+                localMessageType: 2, to: &content)
+            let data = makeFITFile(content: content)
+            for engine in [FITParser.Engine.swift, .fitCore] {
+                let series = try FITParser(engine: engine).parse(data: data)
+                XCTAssertEqual(series.duration, 75.5, accuracy: 1e-6)
+                XCTAssertEqual(series.activeDuration, 15.5, accuracy: 1e-6)
+                XCTAssertEqual(series.sample(at: 73).distanceMeters, 40)
+                XCTAssertEqual(series.samples.last?.distanceMeters, 46.5)
+                XCTAssertEqual(series.samples.last?.date, series.date(atElapsed: 75.5))
+            }
+        }
+    }
+
+    func testBothEnginesKeepSportUTCAndWallTimeAcrossMultiplePauses() throws {
+        var content = Data()
+        appendStandardRecordDefinition(localMessageType: 0, to: &content)
+        appendEventDefinition(localMessageType: 1, to: &content)
+        appendSessionSportDefinition(localMessageType: 2, to: &content)
+        appendSessionSport(timestamp: 1_036, startTime: 1_000, sport: 2, localMessageType: 2, to: &content)
+        // Activity timestamp and local timestamp are equal. UTC zero must survive.
+        content.append(contentsOf: [0x43, 0, 0, 34, 0, 2, 5, 4, 0x86, 253, 4, 0x86, 3])
+        appendUInt32(1_036, to: &content)
+        appendUInt32(1_036, to: &content)
+        appendTimerStartEvent(timestamp: 1_000, localMessageType: 1, to: &content)
+        for (second, active) in [(0, 0), (2, 2), (14, 4), (36, 6)] {
+            let timestamp = UInt32(1_000 + second)
+            appendRecord(TestRecord(timestamp: timestamp, latitude: 0, longitude: 0,
+                distanceMeters: Double(active * 3), speed: 3, heartRate: UInt8(100 + active), cadence: 80),
+                localMessageType: 0, to: &content)
+            if second == 2 || second == 14 {
+                appendTimerStopEvent(timestamp: timestamp, localMessageType: 1, to: &content)
+                appendTimerStartEvent(timestamp: timestamp + (second == 2 ? 10 : 20), localMessageType: 1, to: &content)
+            }
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".FIT")
+        try makeFITFile(content: content).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        for engine in [FITParser.Engine.swift, .fitCore] {
+            let activity = try TelemetryFileParser(fitEngine: engine).parseActivity(url: url)
+            XCTAssertEqual(activity.sport, .cycling)
+            XCTAssertEqual(activity.timeZoneOffsetSeconds, 0)
+            let series = activity.series
+            XCTAssertEqual(series.pausedRanges, [.init(start: 2, duration: 10), .init(start: 14, duration: 20)])
+            XCTAssertEqual(series.activeDuration, 6)
+            XCTAssertEqual(series.duration, 36)
+            for (wall, active) in [(36.0, 6.0), (22, 4), (0, 0), (2.001, 2), (12.001, 2.001), (22, 4)] {
+                let sample = series.sample(at: wall)
+                XCTAssertEqual(sample.elapsed, active, accuracy: 1e-6)
+                XCTAssertEqual(try XCTUnwrap(sample.distanceMeters), active * 3, accuracy: 1e-6)
+                XCTAssertEqual(sample.cadence, 80)
+                XCTAssertNil(sample.powerWatts)
+            }
+        }
+    }
+
+    func testFITCoreRespectsCRCOptionAndNonzeroDataSlice() throws {
+        var bytes = makeFITFile(records: [
+            TestRecord(timestamp: 1000, latitude: 0, longitude: 0, distanceMeters: 0, speed: 0, heartRate: 0, cadence: 0)
+        ])
+        bytes[bytes.count - 1] ^= 1
+        let slice = (Data([9, 8]) + bytes).dropFirst(2)
+        XCTAssertThrowsError(try FITParser(engine: .fitCore).parse(data: slice)) { error in
+            guard case FITError.fileCRCMismatch = error else { return XCTFail("Unexpected error: \(error)") }
+        }
+        let sample = try XCTUnwrap(FITParser(validateCRC: false, engine: .fitCore).parse(data: slice).samples.first)
+        XCTAssertEqual(sample.heartRate, 0)
+        XCTAssertEqual(sample.distanceMeters, 0)
+        XCTAssertNil(sample.temperatureCelsius)
+    }
+
+    func testFITCoreDurationGuardDoesNotRetryWithSwift() throws {
+        let bytes = makeFITFile(records: [
+            TestRecord(timestamp: 1_000, latitude: 0, longitude: 0, distanceMeters: 0, speed: 1, heartRate: 100, cadence: 80),
+            TestRecord(timestamp: 251_001, latitude: 0, longitude: 0, distanceMeters: 1, speed: 1, heartRate: 100, cadence: 80)
+        ])
+        XCTAssertThrowsError(try FITParser(engine: .fitCore).parse(data: bytes)) { error in
+            guard case FITError.activityDurationLimitExceeded = error else { return XCTFail("Unexpected error: \(error)") }
+        }
+    }
+
     func testCompressedTimestampReusesDefinitionWithoutTimestampPayload() throws {
         var content = Data()
         // A compressed record reuses this definition, omitting only field 253's payload.

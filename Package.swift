@@ -9,8 +9,12 @@ let package = Package(
         .executable(name: "datalayer-video-worker", targets: ["DataLayerVideoWorker"]),
         .library(name: "OverlayCore", targets: ["OverlayCore"])
     ],
+    dependencies: [
+        .package(url: "https://github.com/leeeboo/FITCore.git", revision: "c4ec22834e447f0350c3d6394e39313c2063556f")
+    ],
     targets: [
         .target(name: "OverlayCore", dependencies: [
+            .product(name: "CRTOCore", package: "FITCore"),
             .target(name: "CCairoRuntime", condition: .when(platforms: [.linux, .windows]))
         ]),
         .target(name: "CCairoRuntime", linkerSettings: [

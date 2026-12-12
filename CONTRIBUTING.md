@@ -18,6 +18,14 @@ swift build -c release --product overlay
 swift test
 ```
 
+FIT imports use the Swift parser by default. To check the same inputs with
+the pinned [FITCore](https://github.com/leeeboo/FITCore) implementation,
+set `DLS_FIT_ENGINE=fitcore` in the process environment. For example, run
+`DLS_FIT_ENGINE=fitcore swift test --filter FITParserTests` on macOS or Linux.
+The setting only changes FIT decoding and normalization. GPX and the existing
+Swift playback and rendering code are unchanged. A parsing error is returned
+directly without retrying with the other parser.
+
 Tests generate their own media. Do not commit personal videos, activities,
 projects, credentials or build output. Add new documentation paths to
 `audit/files.json` after reviewing their contents. The pre-commit hook checks

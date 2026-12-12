@@ -108,9 +108,23 @@ public struct TelemetrySeries: Equatable, Codable {
         self.bounds = TelemetrySeries.computeBounds(samples: self.samples)
     }
 
+    /// Imported FITCore samples are already ordered, corrected and resampled.
+    /// Reapplying Swift's normalization would alter the data under comparison.
+    init(normalizedSamples: [TelemetrySample], pausedRanges: [TelemetryPausedRange]) {
+        self.samples = normalizedSamples
+        self.bounds = Self.computeBounds(samples: normalizedSamples)
+        self.pausedRanges = Self.sanitizedPausedRanges(pausedRanges)
+    }
+
     /// Wall-clock duration: timer duration plus every paused span inside the recording.
     public var duration: TimeInterval {
-        wallElapsed(forActiveElapsed: activeDuration)
+        let end = wallElapsed(forActiveElapsed: activeDuration)
+        // A lookup exactly at the stop uses its leading edge. A clip ending
+        // inside that pause must also include the remaining held frames.
+        if !samples.isEmpty, let last = pausedRanges.last, abs(last.start - end) < 1e-6 {
+            return last.end
+        }
+        return end
     }
 
     /// Timer-axis duration (pauses excluded); the span actually covered by `samples`.
@@ -300,7 +314,12 @@ public struct TelemetrySeries: Equatable, Codable {
         let trimEnd = trim.end(in: sourceDuration)
         let activeStart = activeElapsed(forWallElapsed: trimStart)
         let activeEnd = activeElapsed(forWallElapsed: trimEnd)
-        let startSample = sampleAtActiveElapsed(activeStart)
+        var startSample = sampleAtActiveElapsed(activeStart)
+        if !pausedRanges.isEmpty {
+            // A trim may start partway through a hold. The activity clock has
+            // advanced even though telemetry still comes from the stop.
+            startSample.date = date(atElapsed: trimStart)
+        }
         let endSample = sampleAtActiveElapsed(activeEnd)
         let distanceOffset = startSample.distanceMeters
         let calorieOffset = startSample.totalCalories
