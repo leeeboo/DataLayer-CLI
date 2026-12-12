@@ -10,7 +10,7 @@ let package = Package(
         .library(name: "OverlayCore", targets: ["OverlayCore"])
     ],
     dependencies: [
-        .package(url: "https://github.com/leeeboo/FITCore.git", revision: "c4ec22834e447f0350c3d6394e39313c2063556f")
+        .package(url: "https://github.com/leeeboo/FITCore.git", revision: "1bd02ed8c755926e3be7565c57f89af20216d78e")
     ],
     targets: [
         .target(name: "OverlayCore", dependencies: [
