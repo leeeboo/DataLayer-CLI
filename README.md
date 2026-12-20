@@ -85,6 +85,6 @@ Transparent overlays have no audio track.
 
 [Development guide (English)](https://github.com/leeeboo/DataLayer-CLI/blob/main/CONTRIBUTING.md)
 
-MIT — see [LICENSE](LICENSE) and third-party notices in [NOTICE.md](NOTICE.md).
+MITNC-1.0 — see [license text](https://github.com/the-shop/mitnc/blob/main/LICENSE) and third-party notices in [NOTICE.md](NOTICE.md).
 
 The macOS/iOS apps and CLI share one Core. The GUI is maintained separately under its existing license.
