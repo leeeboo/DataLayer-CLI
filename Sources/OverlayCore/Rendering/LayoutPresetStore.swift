@@ -139,7 +139,10 @@ public struct LayoutPresetStore {
                 ubiquitousStore.synchronize()
             },
             synchronizeCloudStore: {
-                ubiquitousStore.synchronize()
+                // A local synchronization can succeed on a signed-out device.
+                // Keep requesting sync, but only report iCloud as ready with an identity.
+                let synchronized = ubiquitousStore.synchronize()
+                return synchronized && FileManager.default.ubiquityIdentityToken != nil
             }
         )
         #else

@@ -316,7 +316,10 @@ final class VideoExportWorkerTests: XCTestCase {
                 XCTAssertGreaterThan(frames[index].maxRGB, 30, "\(mode) frame \(index) is black")
             }
             let asset = AVURLAsset(url: output)
-            XCTAssertFalse(asset.tracks(withMediaType: .audio).isEmpty, mode)
+            let audio = asset.tracks(withMediaType: .audio)
+            XCTAssertEqual(audio.count, 1, "\(mode): consecutive cameras should share the default track")
+            let track = try XCTUnwrap(audio.first)
+            XCTAssertEqual(CMTimeGetSeconds(track.timeRange.duration), 16, accuracy: 0.04, mode)
             XCTAssertEqual(CMTimeGetSeconds(asset.duration), 16.016, accuracy: 0.04)
         }
     }

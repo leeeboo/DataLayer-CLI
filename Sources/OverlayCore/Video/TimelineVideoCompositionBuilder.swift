@@ -8,6 +8,40 @@ private struct TimelineColorParameters {
     var lut: ClipLUT?
 }
 
+/// Keep the same audio track across cuts, even when the next camera has a
+/// different sample rate or codec. AVFoundation's compatibility hint can return
+/// nil for an edit it can decode, splitting the sound across alternate tracks.
+/// Parallel audio recorded in one clip still needs a separate track per input.
+struct TimelineAudioTracks {
+    private var tracks: [Int: AVMutableCompositionTrack] = [:]
+
+    mutating func insert(
+        _ range: CMTimeRange, of source: AVAssetTrack, index: Int,
+        at start: CMTime, into composition: AVMutableComposition
+    ) throws {
+        if let existing = tracks[index], CMTimeRangeGetEnd(existing.timeRange) <= start {
+            do {
+                try existing.insertTimeRange(range, of: source, at: start)
+                return
+            } catch {
+                // Retry on a separate track if the formats really cannot share one.
+            }
+        }
+        guard let track = composition.addMutableTrack(
+            withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid
+        ) else {
+            throw OverlayVideoError.writerFailed("Could not create timeline audio composition track.")
+        }
+        do {
+            try track.insertTimeRange(range, of: source, at: start)
+            tracks[index] = track
+        } catch {
+            composition.removeTrack(track)
+            throw error
+        }
+    }
+}
+
 /// Assembles an `AVMutableComposition` from a timeline's resolved visible video segments: every
 /// segment's video and audio land at its timeline position, and uncovered ranges stay empty so
 /// playback and sample reading produce black frames and silence there.
@@ -27,6 +61,7 @@ public enum TimelineVideoCompositionBuilder {
         videoComposition: AVMutableVideoComposition
     ) {
         let composition = AVMutableComposition()
+        var audioTracks = TimelineAudioTracks()
         let timescale = FrameRateCanonicalizer.timelineTimescale
         var videoRanges: [CMTimeRange] = []
         var videoInstructions: [AVMutableVideoCompositionInstruction] = []
@@ -99,7 +134,7 @@ public enum TimelineVideoCompositionBuilder {
                 colorByInstruction[ObjectIdentifier(instruction)] = color
             }
 
-            for sourceAudioTrack in sourceAsset.tracks(withMediaType: .audio) {
+            for (index, sourceAudioTrack) in sourceAsset.tracks(withMediaType: .audio).enumerated() {
                 let audioStart = CMTimeAdd(
                     sourceAudioTrack.timeRange.start,
                     CMTime(seconds: clip.sourceIn, preferredTimescale: timescale)
@@ -112,26 +147,9 @@ public enum TimelineVideoCompositionBuilder {
                       audioDuration > .zero else {
                     continue
                 }
-                let destinationRange = CMTimeRange(start: destinationStart, duration: audioDuration)
-                // Resolved video clips do not overlap, so compatible source audio can share a
-                // composition track without changing clip timing or filling intentional gaps.
-                // A source may contain parallel audio tracks, though, which must remain
-                // separate when they target the same timeline interval.
-                let compatibleTrack = composition.mutableTrack(compatibleWith: sourceAudioTrack)
-                let reusableTrack = compatibleTrack.flatMap { track in
-                    audioTrack(track, hasSegmentOverlapping: destinationRange) ? nil : track
-                }
-                guard let compositionAudioTrack = reusableTrack
-                    ?? composition.addMutableTrack(
-                        withMediaType: .audio,
-                        preferredTrackID: kCMPersistentTrackID_Invalid
-                    ) else {
-                    continue
-                }
-                try compositionAudioTrack.insertTimeRange(
+                try audioTracks.insert(
                     CMTimeRange(start: audioStart, duration: audioDuration),
-                    of: sourceAudioTrack,
-                    at: destinationStart
+                    of: sourceAudioTrack, index: index, at: destinationStart, into: composition
                 )
             }
         }
@@ -337,18 +355,6 @@ public enum TimelineVideoCompositionBuilder {
 
     private static func minTime(_ lhs: CMTime, _ rhs: CMTime) -> CMTime {
         CMTimeCompare(lhs, rhs) <= 0 ? lhs : rhs
-    }
-
-    private static func audioTrack(
-        _ track: AVCompositionTrack,
-        hasSegmentOverlapping destinationRange: CMTimeRange
-    ) -> Bool {
-        track.segments.contains { segment in
-            CMTimeRangeGetIntersection(
-                segment.timeMapping.target,
-                otherRange: destinationRange
-            ).duration > .zero
-        }
     }
 
     private static func maxTime(_ lhs: CMTime, _ rhs: CMTime) -> CMTime {

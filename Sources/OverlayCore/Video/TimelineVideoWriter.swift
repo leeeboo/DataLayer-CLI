@@ -982,6 +982,7 @@ public final class TimelineVideoWriter {
 
     private func makeTimelineAudioComposition(_ videoClips: [TimelineClip]) throws -> AVMutableComposition {
         let composition = AVMutableComposition()
+        var audioTracks = TimelineAudioTracks()
         let timescale = FrameRateCanonicalizer.timelineTimescale
 
         for (offset, clip) in videoClips.enumerated() {
@@ -1046,35 +1047,10 @@ public final class TimelineVideoWriter {
                     )
                     continue
                 }
-                let destinationRange = CMTimeRange(start: destinationStart, duration: audioDuration)
-                let reusableTrack = composition.mutableTrack(compatibleWith: sourceAudioTrack).flatMap { track in
-                    audioTrack(track, hasSegmentOverlapping: destinationRange) ? nil : track
-                }
-                let createdTrack = reusableTrack == nil
-                    ? composition.addMutableTrack(
-                        withMediaType: .audio,
-                        preferredTrackID: kCMPersistentTrackID_Invalid
-                    )
-                    : nil
-                guard let compositionAudioTrack = reusableTrack ?? createdTrack else {
-                    diagnosePreparation(
-                        step: .insertAudioTrack,
-                        phase: .end,
-                        sourceIndex: sourceIndex,
-                        sourceCount: sourceCount,
-                        sourceFileSizeBytes: sourceFileSizeBytes,
-                        sourceAudioTrackCount: sourceAudioTracks.count,
-                        mediaTrackIndex: trackOffset + 1,
-                        mediaTrackCount: sourceAudioTracks.count,
-                        clip: clip
-                    )
-                    continue
-                }
                 do {
-                    try compositionAudioTrack.insertTimeRange(
+                    try audioTracks.insert(
                         CMTimeRange(start: audioStart, duration: audioDuration),
-                        of: sourceAudioTrack,
-                        at: destinationStart
+                        of: sourceAudioTrack, index: trackOffset, at: destinationStart, into: composition
                     )
                     diagnosePreparation(
                         step: .insertAudioTrack,
@@ -1100,9 +1076,7 @@ public final class TimelineVideoWriter {
                         clip: clip,
                         error: error
                     )
-                    if let createdTrack, createdTrack.segments.isEmpty {
-                        composition.removeTrack(createdTrack)
-                    }
+                    throw error
                 }
             }
         }
@@ -1278,18 +1252,6 @@ public final class TimelineVideoWriter {
             timelineStart: clip.timelineStart,
             duration: clip.duration
         )
-    }
-
-    private func audioTrack(
-        _ track: AVCompositionTrack,
-        hasSegmentOverlapping destinationRange: CMTimeRange
-    ) -> Bool {
-        track.segments.contains { segment in
-            CMTimeRangeGetIntersection(
-                segment.timeMapping.target,
-                otherRange: destinationRange
-            ).duration > .zero
-        }
     }
 
     private func minTime(_ lhs: CMTime, _ rhs: CMTime) -> CMTime {

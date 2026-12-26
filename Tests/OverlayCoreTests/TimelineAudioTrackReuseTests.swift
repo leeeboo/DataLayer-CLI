@@ -47,6 +47,40 @@ final class TimelineAudioTrackReuseTests: XCTestCase {
         XCTAssertEqual(exportedTracks.count, 2, "Single-pass export must preserve parallel source audio tracks.")
     }
 
+    func testSequentialSampleRateChangesKeepEachSourceChannelGroupAudible() async throws {
+        let first = temporaryMovieURL("first-44100")
+        let second = temporaryMovieURL("second-48000")
+        let output = temporaryMovieURL("sequential-audio")
+        defer { [first, second, output].forEach(Self.removeTemporaryFile) }
+        try makeTinySourceVideo(at: first, audioTrackCount: 2)
+        try makeTinySourceVideo(at: second, audioTrackCount: 2, sampleRate: 48_000)
+        let assets = [first, second].enumerated().map { index, url in
+            MediaAsset(id: "v\(index)", kind: .video, url: url, displayName: url.lastPathComponent,
+                       duration: 1, width: 64, height: 64, framesPerSecond: 2)
+        }
+        let clips = assets.enumerated().map { index, asset in
+            TimelineClip(id: "c\(index)", assetID: asset.id, timelineStart: Double(index), duration: 1)
+        }
+        let project = TimelineProject(
+            outputWidth: 64, outputHeight: 64, framesPerSecond: 2, distanceUnit: .kilometers,
+            assets: assets, tracks: [TimelineTrack(id: "video", kind: .video, name: "V1", clips: clips)]
+        )
+        let preview = try TimelineVideoCompositionBuilder.make(project: project, videoClips: clips, requiredEnd: 2)
+        XCTAssertEqual(preview.composition.tracks(withMediaType: .audio).count, 2)
+
+        try TimelineVideoWriter(outputURL: output, project: project, telemetrySeriesByAssetID: [:],
+            config: TimelineVideoWriterConfig(width: 64, height: 64, framesPerSecond: 2,
+                                              duration: 2, averageBitRate: 200_000, codec: .h264)).write()
+        let tracks = try await AVURLAsset(url: output).loadTracks(withMediaType: .audio)
+        XCTAssertEqual(tracks.count, 2)
+        for index in 0..<2 {
+            for time in [0.25, 1.25] {
+                let amplitude = try await audioMeanAbsoluteAmplitude(from: output, at: time, trackIndex: index)
+                XCTAssertGreaterThan(amplitude, 1_000, "Track \(index) at \(time)s")
+            }
+        }
+    }
+
     func testTimelineWriterReusesCompatibleAudioTrackAcrossSparseClips() async throws {
         let sourceCount = 23
         let sourceURL = temporaryMovieURL("timeline-audio-reuse-source")
@@ -180,7 +214,7 @@ final class TimelineAudioTrackReuseTests: XCTestCase {
         try? FileManager.default.removeItem(at: url)
     }
 
-    private func makeTinySourceVideo(at url: URL, audioTrackCount: Int = 1) throws {
+    private func makeTinySourceVideo(at url: URL, audioTrackCount: Int = 1, sampleRate: Int = 44_100) throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let videoInput = AVAssetWriterInput(
             mediaType: .video,
@@ -195,7 +229,7 @@ final class TimelineAudioTrackReuseTests: XCTestCase {
                 mediaType: .audio,
                 outputSettings: [
                     AVFormatIDKey: kAudioFormatLinearPCM,
-                    AVSampleRateKey: 44_100,
+                    AVSampleRateKey: sampleRate,
                     AVNumberOfChannelsKey: 1,
                     AVLinearPCMBitDepthKey: 16,
                     AVLinearPCMIsFloatKey: false,
@@ -235,7 +269,7 @@ final class TimelineAudioTrackReuseTests: XCTestCase {
             while !audioInput.isReadyForMoreMediaData {
                 Thread.sleep(forTimeInterval: 0.001)
             }
-            guard audioInput.append(try makeAudioSampleBuffer(fillByte: UInt8(64 + index))) else {
+            guard audioInput.append(try makeAudioSampleBuffer(sampleRate: sampleRate, fillByte: UInt8(64 + index))) else {
                 throw OverlayVideoError.writerFailed(writer.error?.localizedDescription ?? "Could not append timeline audio fixture audio.")
             }
             audioInput.markAsFinished()
@@ -263,10 +297,10 @@ final class TimelineAudioTrackReuseTests: XCTestCase {
         return pixelBuffer
     }
 
-    private func makeAudioSampleBuffer(fillByte: UInt8 = 64) throws -> CMSampleBuffer {
-        let sampleCount = 44_100
+    private func makeAudioSampleBuffer(sampleRate: Int, fillByte: UInt8 = 64) throws -> CMSampleBuffer {
+        let sampleCount = sampleRate
         var asbd = AudioStreamBasicDescription(
-            mSampleRate: 44_100,
+            mSampleRate: Double(sampleRate),
             mFormatID: kAudioFormatLinearPCM,
             mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
             mBytesPerPacket: 2,
@@ -324,9 +358,11 @@ final class TimelineAudioTrackReuseTests: XCTestCase {
         return sampleBuffer
     }
 
-    private func audioMeanAbsoluteAmplitude(from url: URL, at seconds: TimeInterval) async throws -> Double {
+    private func audioMeanAbsoluteAmplitude(from url: URL, at seconds: TimeInterval, trackIndex: Int = 0) async throws -> Double {
         let asset = AVURLAsset(url: url)
-        guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return 0 }
+        let tracks = try await asset.loadTracks(withMediaType: .audio)
+        guard tracks.indices.contains(trackIndex) else { return 0 }
+        let track = tracks[trackIndex]
         let reader = try AVAssetReader(asset: asset)
         reader.timeRange = CMTimeRange(
             start: CMTime(seconds: seconds, preferredTimescale: 44_100),

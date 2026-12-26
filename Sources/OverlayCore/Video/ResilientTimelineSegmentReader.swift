@@ -47,7 +47,9 @@ final class ResilientTimelineSegmentReader: @unchecked Sendable {
     private let diagnosticsHandler: ((VideoExportDiagnosticEvent) -> Void)?
     private let warningHandler: (VideoExportWarning) -> Void
     private let condition = NSCondition()
-    private let decodeQueue = DispatchQueue(label: "run.libo.overlay.segment-decoder", qos: .userInitiated)
+    // The decoder waits when its bounded buffer fills. Match the composited
+    // writer's render queue so the producer never outranks its consumer.
+    private let decodeQueue = DispatchQueue(label: "run.libo.overlay.segment-decoder")
 
     private var segment: TimelineVideoSegment?
     private var strategyIndex = 0
